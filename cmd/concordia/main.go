@@ -404,22 +404,27 @@ type demoGuards struct {
 }
 
 type demoResult struct {
-	StudyID                 string                      `json:"study_id"`
-	MetricName              string                      `json:"metric_name"`
-	Unit                    string                      `json:"unit"`
-	DefinitionDigest        string                      `json:"definition_digest"`
-	LabCount                int                         `json:"lab_count"`
-	TotalCount              int64                       `json:"total_count"`
-	TotalSumDecimal         string                      `json:"total_sum_decimal"`
-	WeightedMean            float64                     `json:"weighted_mean"`
-	WeightedMeanDecimal     string                      `json:"weighted_mean_decimal"`
-	UnweightedMeanOfMeans   float64                     `json:"unweighted_mean_of_means"`
-	UnweightedMeanDecimal   string                      `json:"unweighted_mean_decimal"`
-	RawRowsShared           bool                        `json:"raw_rows_shared"`
-	DifferentialPrivacyUsed bool                        `json:"differential_privacy_used"`
-	DisclosureNotice        string                      `json:"disclosure_notice"`
-	Labs                    []concordia.LabContribution `json:"labs"`
-	VerifiedGuards          demoGuards                  `json:"verified_guards"`
+	StudyID                      string                      `json:"study_id"`
+	MetricName                   string                      `json:"metric_name"`
+	Unit                         string                      `json:"unit"`
+	DefinitionDigest             string                      `json:"definition_digest"`
+	MeanDecimalPlaces            int                         `json:"mean_decimal_places"`
+	LabCount                     int                         `json:"lab_count"`
+	TotalCount                   int64                       `json:"total_count"`
+	TotalSumDecimal              string                      `json:"total_sum_decimal"`
+	WeightedMean                 float64                     `json:"weighted_mean"`
+	WeightedMeanDecimal          string                      `json:"weighted_mean_decimal"`
+	WeightedMeanDecimalRounded   bool                        `json:"weighted_mean_decimal_rounded"`
+	WeightedMeanExactRatio       string                      `json:"weighted_mean_exact_ratio"`
+	UnweightedMeanOfMeans        float64                     `json:"unweighted_mean_of_means"`
+	UnweightedMeanDecimal        string                      `json:"unweighted_mean_decimal"`
+	UnweightedMeanDecimalRounded bool                        `json:"unweighted_mean_decimal_rounded"`
+	UnweightedMeanExactRatio     string                      `json:"unweighted_mean_exact_ratio"`
+	RawRowsShared                bool                        `json:"raw_rows_shared"`
+	DifferentialPrivacyUsed      bool                        `json:"differential_privacy_used"`
+	DisclosureNotice             string                      `json:"disclosure_notice"`
+	Labs                         []concordia.LabContribution `json:"labs"`
+	VerifiedGuards               demoGuards                  `json:"verified_guards"`
 }
 
 func cmdDemo(args []string, stdout, stderr io.Writer) int {
@@ -610,22 +615,27 @@ func runDemoScenario() (AgentReport, error) {
 		Summary: fmt.Sprintf("Aggregated 3 signed lab summaries across unequal cohorts (n=%d): exact weighted mean %s %s vs naive unweighted mean %s %s; all 6 integrity guards passed.",
 			agg.TotalCount, agg.WeightedMeanDecimal, agg.Unit, agg.UnweightedMeanDecimal, agg.Unit),
 		Result: demoResult{
-			StudyID:                 agg.StudyID,
-			MetricName:              agg.MetricName,
-			Unit:                    agg.Unit,
-			DefinitionDigest:        agg.DefinitionDigest,
-			LabCount:                agg.LabCount,
-			TotalCount:              agg.TotalCount,
-			TotalSumDecimal:         agg.TotalSumDecimal,
-			WeightedMean:            agg.WeightedMean,
-			WeightedMeanDecimal:     agg.WeightedMeanDecimal,
-			UnweightedMeanOfMeans:   agg.UnweightedMeanOfMeans,
-			UnweightedMeanDecimal:   agg.UnweightedMeanDecimal,
-			RawRowsShared:           false,
-			DifferentialPrivacyUsed: agg.DifferentialPrivacyUsed,
-			DisclosureNotice:        agg.DisclosureNotice,
-			Labs:                    agg.Labs,
-			VerifiedGuards:          guards,
+			StudyID:                      agg.StudyID,
+			MetricName:                   agg.MetricName,
+			Unit:                         agg.Unit,
+			DefinitionDigest:             agg.DefinitionDigest,
+			MeanDecimalPlaces:            agg.MeanDecimalPlaces,
+			LabCount:                     agg.LabCount,
+			TotalCount:                   agg.TotalCount,
+			TotalSumDecimal:              agg.TotalSumDecimal,
+			WeightedMean:                 agg.WeightedMean,
+			WeightedMeanDecimal:          agg.WeightedMeanDecimal,
+			WeightedMeanDecimalRounded:   agg.WeightedMeanDecimalRounded,
+			WeightedMeanExactRatio:       agg.WeightedMeanExactRatio,
+			UnweightedMeanOfMeans:        agg.UnweightedMeanOfMeans,
+			UnweightedMeanDecimal:        agg.UnweightedMeanDecimal,
+			UnweightedMeanDecimalRounded: agg.UnweightedMeanDecimalRounded,
+			UnweightedMeanExactRatio:     agg.UnweightedMeanExactRatio,
+			RawRowsShared:                false,
+			DifferentialPrivacyUsed:      agg.DifferentialPrivacyUsed,
+			DisclosureNotice:             agg.DisclosureNotice,
+			Labs:                         agg.Labs,
+			VerifiedGuards:               guards,
 		},
 	}, nil
 }

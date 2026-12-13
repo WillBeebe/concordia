@@ -46,6 +46,9 @@ func validateJSONValue(dec *json.Decoder, tok json.Token, depth int) error {
 	if depth > maxJSONDepth {
 		return fmt.Errorf("JSON nesting depth exceeds maximum %d", maxJSONDepth)
 	}
+	if tok == nil {
+		return errors.New("JSON null values are not allowed")
+	}
 	delim, ok := tok.(json.Delim)
 	if !ok {
 		return nil
@@ -126,11 +129,44 @@ func decodeStrictJSON(data []byte, dst any) error {
 	return nil
 }
 
-// DecodeStudyJSON strictly parses and validates a StudyDefinition JSON payload.
+type rawStudyDefinition struct {
+	Schema           *string `json:"schema"`
+	StudyID          *string `json:"study_id"`
+	Title            *string `json:"title"`
+	MetricName       *string `json:"metric_name"`
+	ValueColumn      *string `json:"value_column"`
+	DecimalPlaces    *int    `json:"decimal_places"`
+	Unit             *string `json:"unit"`
+	MinSamplesPerLab *int64  `json:"min_samples_per_lab"`
+	MinLabs          *int    `json:"min_labs"`
+}
+
+// DecodeStudyJSON strictly parses and validates a StudyDefinition JSON payload,
+// requiring all mandatory fields (including zero-valued decimal_places) to be
+// explicitly present and non-null.
 func DecodeStudyJSON(data []byte) (StudyDefinition, error) {
-	var s StudyDefinition
-	if err := decodeStrictJSON(data, &s); err != nil {
+	var raw rawStudyDefinition
+	if err := decodeStrictJSON(data, &raw); err != nil {
 		return StudyDefinition{}, fmt.Errorf("%w: %v", ErrInvalidStudy, err)
+	}
+	if raw.Schema == nil || raw.StudyID == nil || raw.MetricName == nil || raw.ValueColumn == nil ||
+		raw.DecimalPlaces == nil || raw.MinSamplesPerLab == nil || raw.MinLabs == nil {
+		return StudyDefinition{}, fmt.Errorf("%w: missing required field (schema, study_id, metric_name, value_column, decimal_places, min_samples_per_lab, min_labs must all be present)", ErrInvalidStudy)
+	}
+	s := StudyDefinition{
+		Schema:           *raw.Schema,
+		StudyID:          *raw.StudyID,
+		MetricName:       *raw.MetricName,
+		ValueColumn:      *raw.ValueColumn,
+		DecimalPlaces:    *raw.DecimalPlaces,
+		MinSamplesPerLab: *raw.MinSamplesPerLab,
+		MinLabs:          *raw.MinLabs,
+	}
+	if raw.Title != nil {
+		s.Title = *raw.Title
+	}
+	if raw.Unit != nil {
+		s.Unit = *raw.Unit
 	}
 	if err := s.Validate(); err != nil {
 		return StudyDefinition{}, err
@@ -190,14 +226,45 @@ func LoadPrivateKeyFile(path string) (LabPrivateKeyFile, ed25519.PrivateKey, err
 	return DecodePrivateKeyJSON(data)
 }
 
+type rawLabSummary struct {
+	Schema           *string `json:"schema"`
+	StudyID          *string `json:"study_id"`
+	DefinitionDigest *string `json:"definition_digest"`
+	LabID            *string `json:"lab_id"`
+	Count            *int64  `json:"count"`
+	SumScaled        *int64  `json:"sum_scaled"`
+	DecimalPlaces    *int    `json:"decimal_places"`
+	CreatedAt        *string `json:"created_at"`
+	KeyID            *string `json:"key_id"`
+	Signature        *string `json:"signature"`
+}
+
 // DecodeSummaryJSON strictly parses a LabSummary JSON payload, rejecting unknown
-// fields so raw rows cannot be smuggled inside summary files.
+// fields, null values, or omitted required fields (including numeric fields
+// whose genuine value is 0 such as sum_scaled or decimal_places).
 func DecodeSummaryJSON(data []byte) (LabSummary, error) {
-	var s LabSummary
-	if err := decodeStrictJSON(data, &s); err != nil {
+	var raw rawLabSummary
+	if err := decodeStrictJSON(data, &raw); err != nil {
 		return LabSummary{}, fmt.Errorf("%w: %v", ErrInvalidSummary, err)
 	}
-	return s, nil
+	if raw.Schema == nil || raw.StudyID == nil || raw.DefinitionDigest == nil ||
+		raw.LabID == nil || raw.Count == nil || raw.SumScaled == nil ||
+		raw.DecimalPlaces == nil || raw.CreatedAt == nil || raw.KeyID == nil ||
+		raw.Signature == nil {
+		return LabSummary{}, fmt.Errorf("%w: missing required field (all summary fields including count, sum_scaled, and decimal_places must be present and non-null)", ErrInvalidSummary)
+	}
+	return LabSummary{
+		Schema:           *raw.Schema,
+		StudyID:          *raw.StudyID,
+		DefinitionDigest: *raw.DefinitionDigest,
+		LabID:            *raw.LabID,
+		Count:            *raw.Count,
+		SumScaled:        *raw.SumScaled,
+		DecimalPlaces:    *raw.DecimalPlaces,
+		CreatedAt:        *raw.CreatedAt,
+		KeyID:            *raw.KeyID,
+		Signature:        *raw.Signature,
+	}, nil
 }
 
 // LoadSummaryFile reads and strictly parses a LabSummary JSON file.

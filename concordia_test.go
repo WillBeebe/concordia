@@ -631,3 +631,154 @@ func TestWriteJSONFileExclusive(t *testing.T) {
 		t.Fatalf("dangling symlink target should not exist, got err=%v", err)
 	}
 }
+
+func TestRejectOmittedOrNullZeroValuedFields(t *testing.T) {
+	// Exact Astra #126 repro: values 1 and -1 at decimal_places 0 yield
+	// genuine sum_scaled=0 and decimal_places=0. Deleting either field or
+	// setting either to null must be rejected before signature verification.
+	study := StudyDefinition{
+		Schema:           StudySchema,
+		StudyID:          "study-zero-fields",
+		MetricName:       "delta",
+		ValueColumn:      "v",
+		DecimalPlaces:    0,
+		MinSamplesPerLab: 2,
+		MinLabs:          1,
+	}
+	labs, kr := makeTestLabs(t, "lab-a")
+	summary, err := SummarizeCSV(
+		strings.NewReader(makeCSV("v", "1", "-1")),
+		study, "lab-a", labs["lab-a"].priv, SummarizeOptions{Now: testClock},
+	)
+	if err != nil {
+		t.Fatalf("SummarizeCSV(1, -1): %v", err)
+	}
+	if summary.SumScaled != 0 || summary.DecimalPlaces != 0 {
+		t.Fatalf("expected sum_scaled=0 and decimal_places=0, got %+v", summary)
+	}
+	validJSON, err := json.Marshal(summary)
+	if err != nil {
+		t.Fatalf("Marshal valid summary: %v", err)
+	}
+	decoded, err := DecodeSummaryJSON(validJSON)
+	if err != nil {
+		t.Fatalf("DecodeSummaryJSON valid control: %v", err)
+	}
+	if err := VerifySummary(study, kr, decoded, 0); err != nil {
+		t.Fatalf("VerifySummary valid control: %v", err)
+	}
+
+	mutateSummary := func(t *testing.T, fn func(map[string]any)) []byte {
+		t.Helper()
+		var m map[string]any
+		if err := json.Unmarshal(validJSON, &m); err != nil {
+			t.Fatalf("unmarshal map: %v", err)
+		}
+		fn(m)
+		out, err := json.Marshal(m)
+		if err != nil {
+			t.Fatalf("marshal mutated map: %v", err)
+		}
+		return out
+	}
+
+	cases := []struct {
+		name string
+		fn   func(map[string]any)
+	}{
+		{"omit sum_scaled", func(m map[string]any) { delete(m, "sum_scaled") }},
+		{"null sum_scaled", func(m map[string]any) { m["sum_scaled"] = nil }},
+		{"omit decimal_places", func(m map[string]any) { delete(m, "decimal_places") }},
+		{"null decimal_places", func(m map[string]any) { m["decimal_places"] = nil }},
+		{"omit count", func(m map[string]any) { delete(m, "count") }},
+		{"null count", func(m map[string]any) { m["count"] = nil }},
+		{"omit signature", func(m map[string]any) { delete(m, "signature") }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := mutateSummary(t, tc.fn)
+			if _, err := DecodeSummaryJSON(raw); !errors.Is(err, ErrInvalidSummary) {
+				t.Fatalf("%s: got %v, want ErrInvalidSummary", tc.name, err)
+			}
+		})
+	}
+
+	// StudyDefinition must also reject omitted or null decimal_places.
+	studyJSON, _ := json.Marshal(study)
+	for _, tc := range []struct {
+		name string
+		fn   func(map[string]any)
+	}{
+		{"study omit decimal_places", func(m map[string]any) { delete(m, "decimal_places") }},
+		{"study null decimal_places", func(m map[string]any) { m["decimal_places"] = nil }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var m map[string]any
+			_ = json.Unmarshal(studyJSON, &m)
+			tc.fn(m)
+			raw, _ := json.Marshal(m)
+			if _, err := DecodeStudyJSON(raw); !errors.Is(err, ErrInvalidStudy) {
+				t.Fatalf("%s: got %v, want ErrInvalidStudy", tc.name, err)
+			}
+		})
+	}
+}
+
+func TestExactRationalMeanAndRoundingFlagAtSixDecimalPlaces(t *testing.T) {
+	// Exact Astra #126 display repro: at decimal_places=6, values 0.000001, 0, 0
+	// have exact mean 1/3000000; 6-place display rounds to "0", so exact ratio
+	// and rounded flag must expose the non-zero fraction unambiguously.
+	study := StudyDefinition{
+		Schema:           StudySchema,
+		StudyID:          "study-six-places",
+		MetricName:       "tiny_rate",
+		ValueColumn:      "rate",
+		DecimalPlaces:    6,
+		MinSamplesPerLab: 3,
+		MinLabs:          1,
+	}
+	labs, kr := makeTestLabs(t, "lab-tiny", "lab-zero")
+
+	sTiny, err := SummarizeCSV(
+		strings.NewReader(makeCSV("rate", "0.000001", "0", "0")),
+		study, "lab-tiny", labs["lab-tiny"].priv, SummarizeOptions{Now: testClock},
+	)
+	if err != nil {
+		t.Fatalf("SummarizeCSV tiny: %v", err)
+	}
+	res, err := Aggregate(study, kr, []LabSummary{sTiny}, AggregateOptions{})
+	if err != nil {
+		t.Fatalf("Aggregate tiny: %v", err)
+	}
+	if res.TotalCount != 3 || res.TotalSumScaled != 1 || res.TotalSumDecimal != "0.000001" {
+		t.Fatalf("unexpected totals: %+v", res)
+	}
+	if res.MeanDecimalPlaces != MeanDisplayDecimalPlaces {
+		t.Fatalf("MeanDecimalPlaces = %d, want %d", res.MeanDecimalPlaces, MeanDisplayDecimalPlaces)
+	}
+	if res.WeightedMeanDecimal != "0" || !res.WeightedMeanDecimalRounded {
+		t.Fatalf("expected 6-place display rounded=true (decimal=%q, rounded=%v)", res.WeightedMeanDecimal, res.WeightedMeanDecimalRounded)
+	}
+	if res.WeightedMeanExactRatio != "1/3000000" {
+		t.Fatalf("WeightedMeanExactRatio = %q, want 1/3000000", res.WeightedMeanExactRatio)
+	}
+	if len(res.Labs) != 1 || res.Labs[0].MeanExactRatio != "1/3000000" || !res.Labs[0].MeanDecimalRounded {
+		t.Fatalf("unexpected lab exact ratio/rounding: %+v", res.Labs)
+	}
+
+	// Contrast with true exact zero (0, 0, 0): ratio is 0/1 and not rounded.
+	sZero, err := SummarizeCSV(
+		strings.NewReader(makeCSV("rate", "0", "0", "0")),
+		study, "lab-zero", labs["lab-zero"].priv, SummarizeOptions{Now: testClock},
+	)
+	if err != nil {
+		t.Fatalf("SummarizeCSV zero: %v", err)
+	}
+	resZero, err := Aggregate(study, kr, []LabSummary{sZero}, AggregateOptions{})
+	if err != nil {
+		t.Fatalf("Aggregate zero: %v", err)
+	}
+	if resZero.WeightedMeanExactRatio != "0/1" || resZero.WeightedMeanDecimalRounded {
+		t.Fatalf("true zero should be exact 0/1 with rounded=false, got ratio=%q rounded=%v", resZero.WeightedMeanExactRatio, resZero.WeightedMeanDecimalRounded)
+	}
+}

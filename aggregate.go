@@ -15,37 +15,46 @@ type AggregateOptions struct {
 
 // LabContribution records the verified aggregate contribution of one lab.
 type LabContribution struct {
-	LabID       string  `json:"lab_id"`
-	KeyID       string  `json:"key_id"`
-	Count       int64   `json:"count"`
-	SumScaled   int64   `json:"sum_scaled"`
-	SumDecimal  string  `json:"sum_decimal"`
-	Mean        float64 `json:"mean"`
-	MeanDecimal string  `json:"mean_decimal"`
-	WeightShare float64 `json:"weight_share"`
+	LabID              string  `json:"lab_id"`
+	KeyID              string  `json:"key_id"`
+	Count              int64   `json:"count"`
+	SumScaled          int64   `json:"sum_scaled"`
+	SumDecimal         string  `json:"sum_decimal"`
+	Mean               float64 `json:"mean"`
+	MeanDecimal        string  `json:"mean_decimal"`
+	MeanDecimalRounded bool    `json:"mean_decimal_rounded"`
+	MeanExactRatio     string  `json:"mean_exact_ratio"`
+	WeightShare        float64 `json:"weight_share"`
 }
 
 // AggregateResult is the verified federated result computed across participating labs.
+// Display *_decimal mean strings are rounded to MeanDecimalPlaces (6); the
+// corresponding *_exact_ratio fields carry exact reduced rational fractions.
 type AggregateResult struct {
-	Schema                  string            `json:"schema"`
-	StudyID                 string            `json:"study_id"`
-	MetricName              string            `json:"metric_name"`
-	Unit                    string            `json:"unit,omitempty"`
-	DefinitionDigest        string            `json:"definition_digest"`
-	DecimalPlaces           int               `json:"decimal_places"`
-	LabCount                int               `json:"lab_count"`
-	MinLabsRequired         int               `json:"min_labs_required"`
-	MinSamplesPerLab        int64             `json:"min_samples_per_lab"`
-	TotalCount              int64             `json:"total_count"`
-	TotalSumScaled          int64             `json:"total_sum_scaled"`
-	TotalSumDecimal         string            `json:"total_sum_decimal"`
-	WeightedMean            float64           `json:"weighted_mean"`
-	WeightedMeanDecimal     string            `json:"weighted_mean_decimal"`
-	UnweightedMeanOfMeans   float64           `json:"unweighted_mean_of_means"`
-	UnweightedMeanDecimal   string            `json:"unweighted_mean_decimal"`
-	Labs                    []LabContribution `json:"labs"`
-	DifferentialPrivacyUsed bool              `json:"differential_privacy_used"`
-	DisclosureNotice        string            `json:"disclosure_notice"`
+	Schema                       string            `json:"schema"`
+	StudyID                      string            `json:"study_id"`
+	MetricName                   string            `json:"metric_name"`
+	Unit                         string            `json:"unit,omitempty"`
+	DefinitionDigest             string            `json:"definition_digest"`
+	DecimalPlaces                int               `json:"decimal_places"`
+	MeanDecimalPlaces            int               `json:"mean_decimal_places"`
+	LabCount                     int               `json:"lab_count"`
+	MinLabsRequired              int               `json:"min_labs_required"`
+	MinSamplesPerLab             int64             `json:"min_samples_per_lab"`
+	TotalCount                   int64             `json:"total_count"`
+	TotalSumScaled               int64             `json:"total_sum_scaled"`
+	TotalSumDecimal              string            `json:"total_sum_decimal"`
+	WeightedMean                 float64           `json:"weighted_mean"`
+	WeightedMeanDecimal          string            `json:"weighted_mean_decimal"`
+	WeightedMeanDecimalRounded   bool              `json:"weighted_mean_decimal_rounded"`
+	WeightedMeanExactRatio       string            `json:"weighted_mean_exact_ratio"`
+	UnweightedMeanOfMeans        float64           `json:"unweighted_mean_of_means"`
+	UnweightedMeanDecimal        string            `json:"unweighted_mean_decimal"`
+	UnweightedMeanDecimalRounded bool              `json:"unweighted_mean_decimal_rounded"`
+	UnweightedMeanExactRatio     string            `json:"unweighted_mean_exact_ratio"`
+	Labs                         []LabContribution `json:"labs"`
+	DifferentialPrivacyUsed      bool              `json:"differential_privacy_used"`
+	DisclosureNotice             string            `json:"disclosure_notice"`
 }
 
 // VerifySummary validates a single LabSummary against a StudyDefinition and
@@ -158,65 +167,65 @@ func Aggregate(study StudyDefinition, keyring Keyring, summaries []LabSummary, o
 		return ordered[i].LabID < ordered[j].LabID
 	})
 
-	weightedMean, weightedMeanDec, err := computeMeanExact(totalSumScaled, totalCount, study.DecimalPlaces)
+	weighted, err := computeMeanExact(totalSumScaled, totalCount, study.DecimalPlaces)
 	if err != nil {
 		return AggregateResult{}, err
 	}
 
-	scale, err := pow10Int64(study.DecimalPlaces)
-	if err != nil {
-		return AggregateResult{}, err
-	}
-	scaleBig := big.NewInt(scale)
 	sumOfLabMeans := new(big.Rat)
 	contribs := make([]LabContribution, 0, len(ordered))
 
 	for _, s := range ordered {
-		labMean, labMeanDec, err := computeMeanExact(s.SumScaled, s.Count, study.DecimalPlaces)
+		labMean, err := computeMeanExact(s.SumScaled, s.Count, study.DecimalPlaces)
 		if err != nil {
 			return AggregateResult{}, err
 		}
-		denom := new(big.Int).Mul(big.NewInt(s.Count), scaleBig)
-		labRat := new(big.Rat).SetFrac(big.NewInt(s.SumScaled), denom)
-		sumOfLabMeans.Add(sumOfLabMeans, labRat)
+		sumOfLabMeans.Add(sumOfLabMeans, labMean.rat)
 
 		weightRat := new(big.Rat).SetFrac(big.NewInt(s.Count), big.NewInt(totalCount))
 		weightShare, _ := weightRat.Float64()
 
 		contribs = append(contribs, LabContribution{
-			LabID:       s.LabID,
-			KeyID:       PublicKeyID(pubKeys[s.LabID]),
-			Count:       s.Count,
-			SumScaled:   s.SumScaled,
-			SumDecimal:  formatScaledInt64(s.SumScaled, study.DecimalPlaces),
-			Mean:        labMean,
-			MeanDecimal: labMeanDec,
-			WeightShare: weightShare,
+			LabID:              s.LabID,
+			KeyID:              PublicKeyID(pubKeys[s.LabID]),
+			Count:              s.Count,
+			SumScaled:          s.SumScaled,
+			SumDecimal:         formatScaledInt64(s.SumScaled, study.DecimalPlaces),
+			Mean:               labMean.floatVal,
+			MeanDecimal:        labMean.roundedDec,
+			MeanDecimalRounded: labMean.isRounded,
+			MeanExactRatio:     labMean.exactRatio,
+			WeightShare:        weightShare,
 		})
 	}
 
 	unweightedRat := new(big.Rat).Quo(sumOfLabMeans, big.NewRat(int64(len(ordered)), 1))
-	unweightedMean, _ := unweightedRat.Float64()
+	unweighted := breakdownFromRat(unweightedRat)
 
 	return AggregateResult{
-		Schema:                  AggregateSchema,
-		StudyID:                 study.StudyID,
-		MetricName:              study.MetricName,
-		Unit:                    study.Unit,
-		DefinitionDigest:        expectedDigest,
-		DecimalPlaces:           study.DecimalPlaces,
-		LabCount:                len(ordered),
-		MinLabsRequired:         effectiveMinLabs,
-		MinSamplesPerLab:        effectiveMinSamples,
-		TotalCount:              totalCount,
-		TotalSumScaled:          totalSumScaled,
-		TotalSumDecimal:         formatScaledInt64(totalSumScaled, study.DecimalPlaces),
-		WeightedMean:            weightedMean,
-		WeightedMeanDecimal:     weightedMeanDec,
-		UnweightedMeanOfMeans:   unweightedMean,
-		UnweightedMeanDecimal:   formatRatDecimal(unweightedRat, 6),
-		Labs:                    contribs,
-		DifferentialPrivacyUsed: false,
-		DisclosureNotice:        DisclosureNotice,
+		Schema:                       AggregateSchema,
+		StudyID:                      study.StudyID,
+		MetricName:                   study.MetricName,
+		Unit:                         study.Unit,
+		DefinitionDigest:             expectedDigest,
+		DecimalPlaces:                study.DecimalPlaces,
+		MeanDecimalPlaces:            MeanDisplayDecimalPlaces,
+		LabCount:                     len(ordered),
+		MinLabsRequired:              effectiveMinLabs,
+		MinSamplesPerLab:             effectiveMinSamples,
+		TotalCount:                   totalCount,
+		TotalSumScaled:               totalSumScaled,
+		TotalSumDecimal:              formatScaledInt64(totalSumScaled, study.DecimalPlaces),
+		WeightedMean:                 weighted.floatVal,
+		WeightedMeanDecimal:          weighted.roundedDec,
+		WeightedMeanDecimalRounded:   weighted.isRounded,
+		WeightedMeanExactRatio:       weighted.exactRatio,
+		UnweightedMeanOfMeans:        unweighted.floatVal,
+		UnweightedMeanDecimal:        unweighted.roundedDec,
+		UnweightedMeanDecimalRounded: unweighted.isRounded,
+		UnweightedMeanExactRatio:     unweighted.exactRatio,
+		Labs:                         contribs,
+		DifferentialPrivacyUsed:      false,
+		DisclosureNotice:             DisclosureNotice,
 	}, nil
 }

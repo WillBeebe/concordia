@@ -353,3 +353,85 @@ func TestKeygenExclusiveCreationSymlinkAndAliasProtection(t *testing.T) {
 		t.Fatalf("--private-out should not be created when --public-out already exists: err=%v", err)
 	}
 }
+
+func TestVerifySummaryCLIRefusesOmittedOrNullZeroFields(t *testing.T) {
+	dir := t.TempDir()
+	studyPath := filepath.Join(dir, "study.json")
+	study := concordia.StudyDefinition{
+		Schema:           concordia.StudySchema,
+		StudyID:          "cli-zero-sum",
+		MetricName:       "delta",
+		ValueColumn:      "v",
+		DecimalPlaces:    0,
+		MinSamplesPerLab: 2,
+		MinLabs:          1,
+	}
+	if err := concordia.WriteJSONFile(studyPath, study, 0o644); err != nil {
+		t.Fatalf("write study: %v", err)
+	}
+
+	privPath := filepath.Join(dir, "lab.key.json")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"keygen", "--lab", "lab-zero", "--private-out", privPath}, &stdout, &stderr); code != exitOK {
+		t.Fatalf("keygen failed (%d): %s", code, stderr.String())
+	}
+	var pinned concordia.PinnedLabKey
+	if err := json.Unmarshal(stdout.Bytes(), &pinned); err != nil {
+		t.Fatalf("parse pinned key: %v", err)
+	}
+	keyringPath := filepath.Join(dir, "keyring.json")
+	if err := concordia.WriteJSONFile(keyringPath, concordia.Keyring{
+		Schema: concordia.KeyringSchema,
+		Labs:   []concordia.PinnedLabKey{pinned},
+	}, 0o644); err != nil {
+		t.Fatalf("write keyring: %v", err)
+	}
+
+	csvPath := filepath.Join(dir, "local.csv")
+	if err := os.WriteFile(csvPath, []byte("id,v\na,1\nb,-1\n"), 0o600); err != nil {
+		t.Fatalf("write csv: %v", err)
+	}
+	sumPath := filepath.Join(dir, "summary.json")
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"summarize", "--study", studyPath, "--csv", csvPath, "--key", privPath, "--out", sumPath}, &stdout, &stderr); code != exitOK {
+		t.Fatalf("summarize failed (%d): %s", code, stderr.String())
+	}
+
+	// Valid control passes verify-summary.
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"verify-summary", "--study", studyPath, "--keyring", keyringPath, "--summary", sumPath}, &stdout, &stderr); code != exitOK {
+		t.Fatalf("valid verify-summary failed (%d): %s", code, stderr.String())
+	}
+
+	origBytes, err := os.ReadFile(sumPath)
+	if err != nil {
+		t.Fatalf("read summary: %v", err)
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(map[string]any)
+	}{
+		{"omit-sum", func(m map[string]any) { delete(m, "sum_scaled") }},
+		{"null-sum", func(m map[string]any) { m["sum_scaled"] = nil }},
+		{"omit-scale", func(m map[string]any) { delete(m, "decimal_places") }},
+		{"null-scale", func(m map[string]any) { m["decimal_places"] = nil }},
+	} {
+		var m map[string]any
+		if err := json.Unmarshal(origBytes, &m); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		tc.edit(m)
+		badBytes, _ := json.MarshalIndent(m, "", "  ")
+		badPath := filepath.Join(dir, tc.name+".json")
+		if err := os.WriteFile(badPath, badBytes, 0o644); err != nil {
+			t.Fatalf("write bad summary: %v", err)
+		}
+		stdout.Reset()
+		stderr.Reset()
+		if code := run([]string{"verify-summary", "--study", studyPath, "--keyring", keyringPath, "--summary", badPath}, &stdout, &stderr); code == exitOK {
+			t.Fatalf("%s: expected verify-summary to fail, but exited 0", tc.name)
+		}
+	}
+}

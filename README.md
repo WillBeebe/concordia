@@ -18,7 +18,7 @@ Coordinator (study.json + separately pinned keyring.json) --[Aggregate]--> aggre
 - **No raw rows leave local analysis:** `SummarizeCSV` streams the local CSV row-by-row, never persists raw rows into `LabSummary`, and omits raw cell values from parse error messages. Strict JSON decoding rejects unknown fields (such as smuggled raw rows) in summary files.
 - **Definition binding:** `StudyDefinition.Digest()` hashes a domain-separated canonical encoding of `study_id`, `title`, `metric_name`, `value_column`, `decimal_places`, `unit`, `min_samples_per_lab`, and `min_labs`. Every signed summary binds both `study_id` and `definition_digest`.
 - **Separately pinned Ed25519 keys:** Public keys are never trusted from a summary artifact. The aggregator resolves each `lab_id` exclusively from an operator-managed `concordia.keyring/v1` file and rejects duplicate `lab_id`s or shared public keys across distinct labs.
-- **Exact fixed-point arithmetic:** Decimal values are parsed directly into scaled `int64` integers (`decimal_places` in `0..6`) with checked addition at every local row and aggregation step, avoiding floating-point drift in signed artifacts and rejecting positive/negative `int64` overflow.
+- **Exact fixed-point arithmetic & rational fractions:** Decimal values are parsed directly into scaled `int64` integers (`decimal_places` in `0..6`) with checked addition at every local row and aggregation step, avoiding floating-point drift in signed artifacts and rejecting positive/negative `int64` overflow. Aggregate outputs include both 6-decimal rounded display strings (`weighted_mean_decimal`, `mean_decimal_places: 6`, `weighted_mean_decimal_rounded`) and exact reduced rational fractions (`weighted_mean_exact_ratio`, `mean_exact_ratio`) so very small non-zero means (e.g., `1/3000000` at 6 decimal places) are never silently lost to display rounding.
 
 ## Quickstart & Working Commands
 
@@ -158,4 +158,6 @@ This repository is a standalone first milestone with zero external dependencies.
 
 ## Ecosystem
 
-Run `go run ./cmd/concordia demo` to print a local example report for [Legatus](https://github.com/WillBeebe/legatus). See the [ecosystem plan](https://github.com/WillBeebe/legatus/blob/main/docs/roadmap.md) for the next integration milestones.
+Run `go run ./cmd/concordia demo` to print an example report for [Legatus](https://github.com/WillBeebe/legatus).
+
+The [Nexum ecosystem roadmap](https://github.com/WillBeebe/nexum/blob/main/docs/ECOSYSTEM_ROADMAP.md) covers signed agreements, encrypted calls with [Comlink](https://github.com/WillBeebe/comlink-client), and coordinated work with [Nectere](https://github.com/WillBeebe/nectere).

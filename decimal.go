@@ -138,20 +138,49 @@ func formatScaledInt64(v int64, decimalPlaces int) string {
 	return r.FloatString(decimalPlaces)
 }
 
+// MeanDisplayDecimalPlaces is the fixed decimal precision used to format
+// human-readable *_decimal mean fields; *_exact_ratio always preserves the
+// exact unrounded rational fraction.
+const MeanDisplayDecimalPlaces = 6
+
+// meanBreakdown holds both rounded display forms and the exact reduced rational
+// fraction (num/denom) for a computed mean.
+type meanBreakdown struct {
+	floatVal   float64
+	roundedDec string
+	exactRatio string
+	isRounded  bool
+	rat        *big.Rat
+}
+
+func breakdownFromRat(rat *big.Rat) meanBreakdown {
+	f, _ := rat.Float64()
+	rounded := formatRatDecimal(rat, MeanDisplayDecimalPlaces)
+	parsed, ok := new(big.Rat).SetString(rounded)
+	isRounded := !ok || parsed.Cmp(rat) != 0
+	return meanBreakdown{
+		floatVal:   f,
+		roundedDec: rounded,
+		exactRatio: fmt.Sprintf("%s/%s", rat.Num().String(), rat.Denom().String()),
+		isRounded:  isRounded,
+		rat:        new(big.Rat).Set(rat),
+	}
+}
+
 // computeMeanExact computes an exact rational mean = sumScaled / (count * 10^decimalPlaces),
-// returning its float64 representation and a clean decimal string rounded to 6 places.
-func computeMeanExact(sumScaled, count int64, decimalPlaces int) (float64, string, error) {
+// returning its float64 value, 6-place rounded decimal string, exact reduced
+// rational fraction ("num/denom"), and whether the decimal string was rounded.
+func computeMeanExact(sumScaled, count int64, decimalPlaces int) (meanBreakdown, error) {
 	if count <= 0 {
-		return 0, "", fmt.Errorf("%w: count must be positive", ErrSampleTooSmall)
+		return meanBreakdown{}, fmt.Errorf("%w: count must be positive", ErrSampleTooSmall)
 	}
 	scale, err := pow10Int64(decimalPlaces)
 	if err != nil {
-		return 0, "", err
+		return meanBreakdown{}, err
 	}
 	denom := new(big.Int).Mul(big.NewInt(count), big.NewInt(scale))
 	rat := new(big.Rat).SetFrac(big.NewInt(sumScaled), denom)
-	f, _ := rat.Float64()
-	return f, formatRatDecimal(rat, 6), nil
+	return breakdownFromRat(rat), nil
 }
 
 func formatRatDecimal(r *big.Rat, maxFrac int) string {
