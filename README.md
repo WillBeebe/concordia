@@ -61,7 +61,7 @@ go vet ./...
 go run ./cmd/concordia study-digest --study study.json
 ```
 
-3. Generate Ed25519 keypairs for each participating lab (keep `*.key.json` private on each lab; collect only `*.pub.json` into the coordinator's pinned `keyring.json`):
+3. Generate Ed25519 keypairs for each participating lab (keep `*.key.json` private on each lab; collect only `*.pub.json` into the coordinator's pinned `keyring.json`). `keygen` creates output files exclusively (`0600` for private keys) and refuses existing files, symlinks, or aliased `--private-out`/`--public-out` paths:
 
 ```bash
 go run ./cmd/concordia keygen --lab lab-alpha --private-out lab-alpha.key.json --public-out lab-alpha.pub.json

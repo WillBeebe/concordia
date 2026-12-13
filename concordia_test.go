@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -495,5 +497,137 @@ func TestKeyringAndCSVValidation(t *testing.T) {
 	intStudy.DecimalPlaces = 0
 	if _, err := SummarizeCSV(strings.NewReader(makeCSV("score", "1.5", "2", "3")), intStudy, "lab-a", labs["lab-a"].priv, SummarizeOptions{}); !errors.Is(err, ErrInvalidCSV) {
 		t.Fatalf("fraction with decimal_places=0: got %v, want ErrInvalidCSV", err)
+	}
+}
+
+func TestStrictJSONRejectsDuplicateCaseVariantAndInvalidUTF8(t *testing.T) {
+	// Duplicate exact key in StudyDefinition.
+	dupExact := []byte(`{
+		"schema":"concordia.study/v1",
+		"study_id":"s1",
+		"metric_name":"m",
+		"value_column":"v",
+		"decimal_places":0,
+		"min_samples_per_lab":10,
+		"min_labs":3,
+		"min_labs":1
+	}`)
+	if _, err := DecodeStudyJSON(dupExact); !errors.Is(err, ErrInvalidStudy) {
+		t.Fatalf("duplicate exact key: got %v, want ErrInvalidStudy", err)
+	}
+
+	// Case-variant duplicate key overriding threshold.
+	dupCase := []byte(`{
+		"schema":"concordia.study/v1",
+		"study_id":"s1",
+		"metric_name":"m",
+		"value_column":"v",
+		"decimal_places":0,
+		"min_samples_per_lab":10,
+		"Min_Samples_Per_Lab":1,
+		"min_labs":2
+	}`)
+	if _, err := DecodeStudyJSON(dupCase); !errors.Is(err, ErrInvalidStudy) {
+		t.Fatalf("case-variant duplicate key: got %v, want ErrInvalidStudy", err)
+	}
+
+	// Non-lowercase key even without duplicate.
+	mixedCase := []byte(`{
+		"schema":"concordia.study/v1",
+		"study_id":"s1",
+		"metric_name":"m",
+		"value_column":"v",
+		"decimal_places":0,
+		"min_samples_per_lab":10,
+		"Min_Labs":2
+	}`)
+	if _, err := DecodeStudyJSON(mixedCase); !errors.Is(err, ErrInvalidStudy) {
+		t.Fatalf("mixed-case key: got %v, want ErrInvalidStudy", err)
+	}
+
+	// Nested case-variant duplicate key inside Keyring.labs[].
+	_, pin, err := GenerateLabKey("lab-a")
+	if err != nil {
+		t.Fatalf("GenerateLabKey: %v", err)
+	}
+	nestedDup := []byte(fmt.Sprintf(`{
+		"schema":"concordia.keyring/v1",
+		"labs":[{
+			"lab_id":"lab-a",
+			"Lab_ID":"lab-b",
+			"public_key_base64":%q
+		}]
+	}`, pin.PublicKey))
+	if _, err := DecodeKeyringJSON(nestedDup); !errors.Is(err, ErrInvalidKeyring) {
+		t.Fatalf("nested duplicate key in keyring: got %v, want ErrInvalidKeyring", err)
+	}
+
+	// Invalid UTF-8 bytes in JSON.
+	badUTF8 := []byte("{\"schema\":\"concordia.study/v1\",\"study_id\":\"s1\",\"title\":\"\xff\xfe\",\"metric_name\":\"m\",\"value_column\":\"v\",\"decimal_places\":0,\"min_samples_per_lab\":1,\"min_labs\":1}")
+	if _, err := DecodeStudyJSON(badUTF8); !errors.Is(err, ErrInvalidStudy) {
+		t.Fatalf("invalid UTF-8 JSON: got %v, want ErrInvalidStudy", err)
+	}
+}
+
+func TestWriteJSONFileExclusive(t *testing.T) {
+	dir := t.TempDir()
+
+	// Fresh file created with exact 0600 mode.
+	freshPath := filepath.Join(dir, "fresh.key.json")
+	if err := WriteJSONFileExclusive(freshPath, map[string]string{"k": "v"}, 0o600); err != nil {
+		t.Fatalf("WriteJSONFileExclusive fresh: %v", err)
+	}
+	info, err := os.Lstat(freshPath)
+	if err != nil {
+		t.Fatalf("Lstat fresh: %v", err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("fresh mode = %04o, want 0600", info.Mode().Perm())
+	}
+
+	// Existing 0644 regular file refused; contents and mode preserved.
+	existingPath := filepath.Join(dir, "existing.json")
+	origContent := "preserve-existing-0644"
+	if err := os.WriteFile(existingPath, []byte(origContent), 0o644); err != nil {
+		t.Fatalf("write existing: %v", err)
+	}
+	if err := os.Chmod(existingPath, 0o644); err != nil {
+		t.Fatalf("chmod existing: %v", err)
+	}
+	if err := WriteJSONFileExclusive(existingPath, map[string]string{"secret": "leaked"}, 0o600); !errors.Is(err, ErrPathExists) {
+		t.Fatalf("expected ErrPathExists for existing file, got %v", err)
+	}
+	gotBytes, err := os.ReadFile(existingPath)
+	if err != nil || string(gotBytes) != origContent {
+		t.Fatalf("existing file mutated: got %q (%v), want %q", string(gotBytes), err, origContent)
+	}
+	if st, err := os.Lstat(existingPath); err != nil || st.Mode().Perm() != 0o644 {
+		t.Fatalf("existing file mode mutated: got %v (%v), want 0644", st.Mode().Perm(), err)
+	}
+
+	// Symlink to existing 0644 file refused; target preserved.
+	linkPath := filepath.Join(dir, "link.json")
+	if err := os.Symlink(existingPath, linkPath); err != nil {
+		t.Fatalf("Symlink: %v", err)
+	}
+	if err := WriteJSONFileExclusive(linkPath, map[string]string{"secret": "leaked"}, 0o600); !errors.Is(err, ErrPathExists) {
+		t.Fatalf("expected ErrPathExists for symlink, got %v", err)
+	}
+	gotBytes, err = os.ReadFile(existingPath)
+	if err != nil || string(gotBytes) != origContent {
+		t.Fatalf("symlink target mutated: got %q (%v)", string(gotBytes), err)
+	}
+
+	// Dangling symlink refused; target not created.
+	danglingTarget := filepath.Join(dir, "never-created.json")
+	danglingLink := filepath.Join(dir, "dangling.json")
+	if err := os.Symlink(danglingTarget, danglingLink); err != nil {
+		t.Fatalf("Symlink dangling: %v", err)
+	}
+	if err := WriteJSONFileExclusive(danglingLink, map[string]string{"secret": "leaked"}, 0o600); !errors.Is(err, ErrPathExists) {
+		t.Fatalf("expected ErrPathExists for dangling symlink, got %v", err)
+	}
+	if _, err := os.Lstat(danglingTarget); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("dangling symlink target should not exist, got err=%v", err)
 	}
 }

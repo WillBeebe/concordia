@@ -241,3 +241,115 @@ func TestEndToEndCLIFileWorkflowAndFailureExits(t *testing.T) {
 		t.Fatalf("expected exitUsage (%d) for unexpected demo flag, got %d", exitUsage, code)
 	}
 }
+
+func TestKeygenExclusiveCreationSymlinkAndAliasProtection(t *testing.T) {
+	dir := t.TempDir()
+
+	// 1. Fresh keygen creates private key with exact 0600 permissions.
+	freshPriv := filepath.Join(dir, "fresh.key.json")
+	freshPub := filepath.Join(dir, "fresh.pub.json")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"keygen", "--lab", "lab-fresh", "--private-out", freshPriv, "--public-out", freshPub}, &stdout, &stderr); code != exitOK {
+		t.Fatalf("fresh keygen failed (%d): %s", code, stderr.String())
+	}
+	st, err := os.Lstat(freshPriv)
+	if err != nil {
+		t.Fatalf("Lstat fresh private key: %v", err)
+	}
+	if st.Mode().Perm() != 0o600 {
+		t.Fatalf("fresh private key mode = %04o, want 0600", st.Mode().Perm())
+	}
+
+	// 2. Pre-existing 0644 regular file at --private-out must be rejected without overwriting or changing mode.
+	existing0644 := filepath.Join(dir, "preexisting.key.json")
+	sentinel := "do-not-overwrite-0644\n"
+	if err := os.WriteFile(existing0644, []byte(sentinel), 0o644); err != nil {
+		t.Fatalf("write preexisting file: %v", err)
+	}
+	if err := os.Chmod(existing0644, 0o644); err != nil {
+		t.Fatalf("chmod preexisting file: %v", err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"keygen", "--lab", "lab-dup", "--private-out", existing0644}, &stdout, &stderr); code == exitOK {
+		t.Fatalf("expected non-zero exit when --private-out already exists")
+	}
+	got, err := os.ReadFile(existing0644)
+	if err != nil || string(got) != sentinel {
+		t.Fatalf("preexisting 0644 file was modified: got %q (%v)", string(got), err)
+	}
+	if st, err := os.Lstat(existing0644); err != nil || st.Mode().Perm() != 0o644 {
+		t.Fatalf("preexisting 0644 file mode changed: got %04o (%v)", st.Mode().Perm(), err)
+	}
+
+	// 3. Symlink to existing 0644 file at --private-out must be rejected; target preserved.
+	liveLink := filepath.Join(dir, "live-link.key.json")
+	if err := os.Symlink(existing0644, liveLink); err != nil {
+		t.Fatalf("create symlink: %v", err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"keygen", "--lab", "lab-sym", "--private-out", liveLink}, &stdout, &stderr); code == exitOK {
+		t.Fatalf("expected non-zero exit when --private-out is a symlink")
+	}
+	got, err = os.ReadFile(existing0644)
+	if err != nil || string(got) != sentinel {
+		t.Fatalf("symlink target was modified: got %q (%v)", string(got), err)
+	}
+
+	// 4. Dangling symlink at --private-out must be rejected; target must not be created.
+	danglingTarget := filepath.Join(dir, "dangling-target.key.json")
+	danglingLink := filepath.Join(dir, "dangling-link.key.json")
+	if err := os.Symlink(danglingTarget, danglingLink); err != nil {
+		t.Fatalf("create dangling symlink: %v", err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"keygen", "--lab", "lab-dangling", "--private-out", danglingLink}, &stdout, &stderr); code == exitOK {
+		t.Fatalf("expected non-zero exit when --private-out is a dangling symlink")
+	}
+	if _, err := os.Lstat(danglingTarget); !os.IsNotExist(err) {
+		t.Fatalf("dangling symlink target was unexpectedly created: err=%v", err)
+	}
+
+	// 5. Identical and directory-symlink-aliased --private-out / --public-out must be rejected with no files written.
+	aliasPath := filepath.Join(dir, "same.json")
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"keygen", "--lab", "lab-alias", "--private-out", aliasPath, "--public-out", aliasPath}, &stdout, &stderr); code == exitOK {
+		t.Fatalf("expected non-zero exit when --private-out and --public-out are identical")
+	}
+	if _, err := os.Lstat(aliasPath); !os.IsNotExist(err) {
+		t.Fatalf("aliased path should not have been created: err=%v", err)
+	}
+
+	subReal := filepath.Join(dir, "real-sub")
+	subLink := filepath.Join(dir, "link-sub")
+	if err := os.Mkdir(subReal, 0o755); err != nil {
+		t.Fatalf("mkdir real-sub: %v", err)
+	}
+	if err := os.Symlink(subReal, subLink); err != nil {
+		t.Fatalf("symlink subLink: %v", err)
+	}
+	aliasPriv := filepath.Join(subReal, "aliased.json")
+	aliasPub := filepath.Join(subLink, "aliased.json")
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"keygen", "--lab", "lab-dir-alias", "--private-out", aliasPriv, "--public-out", aliasPub}, &stdout, &stderr); code == exitOK {
+		t.Fatalf("expected non-zero exit when --private-out and --public-out alias through symlinked dir")
+	}
+	if _, err := os.Lstat(aliasPriv); !os.IsNotExist(err) {
+		t.Fatalf("dir-aliased private path should not have been created: err=%v", err)
+	}
+
+	// 6. Existing --public-out must fail before creating --private-out.
+	newPriv := filepath.Join(dir, "uncreated.key.json")
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"keygen", "--lab", "lab-pub-exists", "--private-out", newPriv, "--public-out", existing0644}, &stdout, &stderr); code == exitOK {
+		t.Fatalf("expected non-zero exit when --public-out already exists")
+	}
+	if _, err := os.Lstat(newPriv); !os.IsNotExist(err) {
+		t.Fatalf("--private-out should not be created when --public-out already exists: err=%v", err)
+	}
+}
