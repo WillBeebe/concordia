@@ -110,17 +110,38 @@ func cmdKeygen(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 
+	if *pubOut != "" {
+		alias, err := concordia.PathsAlias(*privOut, *pubOut)
+		if err != nil {
+			fmt.Fprintf(stderr, "validate output paths: %v\n", err)
+			return exitError
+		}
+		if alias {
+			fmt.Fprintln(stderr, "keygen failed: --private-out and --public-out must not refer to the same path")
+			return exitError
+		}
+		if err := concordia.CheckExclusiveOutputPath(*pubOut); err != nil {
+			fmt.Fprintf(stderr, "validate public key output: %v\n", err)
+			return exitError
+		}
+	}
+	if err := concordia.CheckExclusiveOutputPath(*privOut); err != nil {
+		fmt.Fprintf(stderr, "validate private key output: %v\n", err)
+		return exitError
+	}
+
 	privFile, pinned, err := concordia.GenerateLabKey(*labID)
 	if err != nil {
 		fmt.Fprintf(stderr, "keygen failed: %v\n", err)
 		return exitError
 	}
-	if err := concordia.WriteJSONFile(*privOut, privFile, 0o600); err != nil {
+	if err := concordia.WriteJSONFileExclusive(*privOut, privFile, 0o600); err != nil {
 		fmt.Fprintf(stderr, "write private key: %v\n", err)
 		return exitError
 	}
 	if *pubOut != "" {
-		if err := concordia.WriteJSONFile(*pubOut, pinned, 0o644); err != nil {
+		if err := concordia.WriteJSONFileExclusive(*pubOut, pinned, 0o644); err != nil {
+			_ = os.Remove(*privOut)
 			fmt.Fprintf(stderr, "write public key: %v\n", err)
 			return exitError
 		}
@@ -184,6 +205,19 @@ func cmdSummarize(args []string, stdout, stderr io.Writer) int {
 	if fs.NArg() != 0 || *studyPath == "" || *csvPath == "" || *keyPath == "" {
 		fmt.Fprintln(stderr, "summarize requires --study, --csv, and --key")
 		return exitUsage
+	}
+	if *outPath != "" {
+		for _, inPath := range []string{*studyPath, *csvPath, *keyPath} {
+			alias, err := concordia.PathsAlias(*outPath, inPath)
+			if err != nil {
+				fmt.Fprintf(stderr, "validate output path: %v\n", err)
+				return exitError
+			}
+			if alias {
+				fmt.Fprintf(stderr, "summarize failed: --out %q must not alias input path %q\n", *outPath, inPath)
+				return exitError
+			}
+		}
 	}
 
 	study, err := concordia.LoadStudyFile(*studyPath)
@@ -300,6 +334,20 @@ func cmdAggregate(args []string, stdout, stderr io.Writer) int {
 	if *minLabs < 0 || *minSamples < 0 {
 		fmt.Fprintln(stderr, "--min-labs and --min-samples cannot be negative")
 		return exitUsage
+	}
+	if *outPath != "" {
+		inPaths := append([]string{*studyPath, *keyringPath}, summaryPaths...)
+		for _, inPath := range inPaths {
+			alias, err := concordia.PathsAlias(*outPath, inPath)
+			if err != nil {
+				fmt.Fprintf(stderr, "validate output path: %v\n", err)
+				return exitError
+			}
+			if alias {
+				fmt.Fprintf(stderr, "aggregate failed: --out %q must not alias input path %q\n", *outPath, inPath)
+				return exitError
+			}
+		}
 	}
 
 	study, err := concordia.LoadStudyFile(*studyPath)

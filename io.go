@@ -4,16 +4,116 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
 )
 
 type ed25519PublicKey = ed25519.PublicKey
 
-// decodeStrictJSON unmarshals a single JSON object while rejecting unknown
-// fields (such as smuggled raw rows) and trailing non-whitespace tokens.
+const maxJSONDepth = 64
+
+// ErrPathExists is returned when exclusive file creation refuses to overwrite
+// an existing file, directory, or symlink.
+var ErrPathExists = errors.New("concordia: destination path already exists")
+
+// validateStrictJSON rejects invalid UTF-8, excessive nesting depth, duplicate
+// or case-variant JSON object keys (including nested objects), non-lowercase
+// keys, and trailing tokens.
+func validateStrictJSON(data []byte) error {
+	if !utf8.Valid(data) {
+		return errors.New("invalid UTF-8 in JSON input")
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	tok, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	if err := validateJSONValue(dec, tok, 0); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return errors.New("unexpected trailing JSON content")
+	}
+	return nil
+}
+
+func validateJSONValue(dec *json.Decoder, tok json.Token, depth int) error {
+	if depth > maxJSONDepth {
+		return fmt.Errorf("JSON nesting depth exceeds maximum %d", maxJSONDepth)
+	}
+	delim, ok := tok.(json.Delim)
+	if !ok {
+		return nil
+	}
+	switch delim {
+	case '{':
+		seen := make(map[string]struct{})
+		for dec.More() {
+			keyTok, err := dec.Token()
+			if err != nil {
+				return err
+			}
+			key, ok := keyTok.(string)
+			if !ok {
+				return errors.New("expected string object key")
+			}
+			lower := strings.ToLower(key)
+			if _, dup := seen[lower]; dup {
+				return fmt.Errorf("duplicate or case-variant JSON key %q", key)
+			}
+			if key != lower {
+				return fmt.Errorf("non-lowercase JSON key %q", key)
+			}
+			seen[lower] = struct{}{}
+
+			valTok, err := dec.Token()
+			if err != nil {
+				return err
+			}
+			if err := validateJSONValue(dec, valTok, depth+1); err != nil {
+				return err
+			}
+		}
+		endTok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		if endTok != json.Delim('}') {
+			return errors.New("expected closing object brace")
+		}
+	case '[':
+		for dec.More() {
+			valTok, err := dec.Token()
+			if err != nil {
+				return err
+			}
+			if err := validateJSONValue(dec, valTok, depth+1); err != nil {
+				return err
+			}
+		}
+		endTok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		if endTok != json.Delim(']') {
+			return errors.New("expected closing array bracket")
+		}
+	}
+	return nil
+}
+
+// decodeStrictJSON validates UTF-8 and recursive case-insensitive key uniqueness,
+// then unmarshals a single JSON object while rejecting unknown fields (such as
+// smuggled raw rows) and trailing non-whitespace tokens.
 func decodeStrictJSON(data []byte, dst any) error {
+	if err := validateStrictJSON(data); err != nil {
+		return err
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
@@ -110,11 +210,117 @@ func LoadSummaryFile(path string) (LabSummary, error) {
 }
 
 // WriteJSONFile writes v as indented JSON with a trailing newline using mode perm.
+// It refuses to write through an existing symlink.
 func WriteJSONFile(path string, v any, perm os.FileMode) error {
+	if info, err := os.Lstat(path); err == nil {
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("refusing to write through symlink %q", path)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
 	data = append(data, '\n')
 	return os.WriteFile(path, data, perm)
+}
+
+// CheckExclusiveOutputPath verifies via Lstat that path does not already exist
+// as a file, directory, or symlink (including dangling symlinks).
+func CheckExclusiveOutputPath(path string) error {
+	if strings.TrimSpace(path) == "" {
+		return errors.New("output path must not be empty")
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return fmt.Errorf("%w: refusing to overwrite existing path or symlink %q", ErrPathExists, path)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// WriteJSONFileExclusive atomically creates a new file with O_CREATE|O_EXCL at
+// mode perm and writes v as indented JSON. It refuses existing files and
+// symlinks (preserving any pre-existing contents and permissions), enforces
+// exact permissions via f.Chmod(perm), syncs, and removes the file on write error.
+func WriteJSONFileExclusive(path string, v any, perm os.FileMode) error {
+	if err := CheckExclusiveOutputPath(path); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("%w: refusing to overwrite existing path or symlink %q", ErrPathExists, path)
+		}
+		return err
+	}
+
+	cleanup := func() {
+		_ = f.Close()
+		_ = os.Remove(path)
+	}
+
+	if err := f.Chmod(perm); err != nil {
+		cleanup()
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		cleanup()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		cleanup()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(path)
+		return err
+	}
+	return nil
+}
+
+// PathsAlias reports whether two filesystem paths refer to the same target
+// location (resolving relative paths and parent-directory symlinks even when
+// the target files do not exist yet).
+func PathsAlias(a, b string) (bool, error) {
+	ca, err := canonicalTargetPath(a)
+	if err != nil {
+		return false, err
+	}
+	cb, err := canonicalTargetPath(b)
+	if err != nil {
+		return false, err
+	}
+	if ca == cb {
+		return true, nil
+	}
+	// If both paths already exist, also ask the OS directly (handles hard links
+	// and case-insensitive filesystems).
+	ia, errA := os.Lstat(a)
+	ib, errB := os.Lstat(b)
+	if errA == nil && errB == nil && os.SameFile(ia, ib) {
+		return true, nil
+	}
+	return false, nil
+}
+
+func canonicalTargetPath(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Dir(abs)
+	base := filepath.Base(abs)
+	if resolvedDir, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolvedDir
+	}
+	return filepath.Join(dir, base), nil
 }
