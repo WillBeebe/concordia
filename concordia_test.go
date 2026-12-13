@@ -1,0 +1,499 @@
+package concordia
+
+import (
+	"crypto/ed25519"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"strings"
+	"testing"
+	"time"
+)
+
+func testClock() time.Time {
+	return time.Date(2026, 12, 13, 15, 0, 0, 0, time.UTC)
+}
+
+func makeTestStudy() StudyDefinition {
+	return StudyDefinition{
+		Schema:           StudySchema,
+		StudyID:          "study-2026-01",
+		Title:            "Multi-Lab Score",
+		MetricName:       "score",
+		ValueColumn:      "score",
+		DecimalPlaces:    2,
+		Unit:             "pts",
+		MinSamplesPerLab: 3,
+		MinLabs:          2,
+	}
+}
+
+type testLab struct {
+	id   string
+	priv ed25519.PrivateKey
+	pin  PinnedLabKey
+}
+
+func makeTestLabs(t *testing.T, ids ...string) (map[string]testLab, Keyring) {
+	t.Helper()
+	labs := make(map[string]testLab, len(ids))
+	kr := Keyring{
+		Schema: KeyringSchema,
+		Labs:   make([]PinnedLabKey, 0, len(ids)),
+	}
+	for _, id := range ids {
+		pf, pin, err := GenerateLabKey(id)
+		if err != nil {
+			t.Fatalf("GenerateLabKey(%q): %v", id, err)
+		}
+		priv, err := pf.ParsePrivateKey()
+		if err != nil {
+			t.Fatalf("ParsePrivateKey(%q): %v", id, err)
+		}
+		labs[id] = testLab{id: id, priv: priv, pin: pin}
+		kr.Labs = append(kr.Labs, pin)
+	}
+	return labs, kr
+}
+
+func makeCSV(col string, vals ...string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "patient_id,%s,notes\n", col)
+	for i, v := range vals {
+		fmt.Fprintf(&b, "SECRET-PATIENT-%04d,%s,private-note-%d\n", i+1, v, i+1)
+	}
+	return b.String()
+}
+
+func TestWeightedAggregationUnequalCohorts(t *testing.T) {
+	study := makeTestStudy()
+	labs, kr := makeTestLabs(t, "lab-small", "lab-large", "lab-neg")
+
+	// lab-small: n=3, values 100.00 -> sum=300.00, mean=100.00
+	sSmall, err := SummarizeCSV(
+		strings.NewReader(makeCSV("score", "95.00", "100.00", "105.00")),
+		study, "lab-small", labs["lab-small"].priv, SummarizeOptions{Now: testClock},
+	)
+	if err != nil {
+		t.Fatalf("summarize lab-small: %v", err)
+	}
+
+	// lab-large: n=9, values mean=10.00 -> sum=90.00
+	sLarge, err := SummarizeCSV(
+		strings.NewReader(makeCSV("score", "8.25", "9.00", "9.50", "10.00", "10.00", "10.00", "10.50", "11.00", "11.75")),
+		study, "lab-large", labs["lab-large"].priv, SummarizeOptions{Now: testClock},
+	)
+	if err != nil {
+		t.Fatalf("summarize lab-large: %v", err)
+	}
+
+	// lab-neg: n=4, negative values -> sum=-30.00, mean=-7.50
+	sNeg, err := SummarizeCSV(
+		strings.NewReader(makeCSV("score", "-10.50", "-9.50", "-5.00", "-5.00")),
+		study, "lab-neg", labs["lab-neg"].priv, SummarizeOptions{Now: testClock},
+	)
+	if err != nil {
+		t.Fatalf("summarize lab-neg: %v", err)
+	}
+
+	// Combined: n = 3 + 9 + 4 = 16; sum = 300 + 90 - 30 = 360.00 -> exact weighted mean = 22.5
+	// Unweighted mean of means = (100 + 10 - 7.5) / 3 = 34.166667
+	res, err := Aggregate(study, kr, []LabSummary{sSmall, sLarge, sNeg}, AggregateOptions{MinLabs: 3})
+	if err != nil {
+		t.Fatalf("Aggregate: %v", err)
+	}
+
+	if res.LabCount != 3 {
+		t.Fatalf("LabCount = %d, want 3", res.LabCount)
+	}
+	if res.TotalCount != 16 {
+		t.Fatalf("TotalCount = %d, want 16", res.TotalCount)
+	}
+	if res.TotalSumScaled != 36000 {
+		t.Fatalf("TotalSumScaled = %d, want 36000", res.TotalSumScaled)
+	}
+	if res.TotalSumDecimal != "360.00" {
+		t.Fatalf("TotalSumDecimal = %q, want 360.00", res.TotalSumDecimal)
+	}
+	if res.WeightedMeanDecimal != "22.5" {
+		t.Fatalf("WeightedMeanDecimal = %q, want 22.5", res.WeightedMeanDecimal)
+	}
+	if math.Abs(res.WeightedMean-22.5) > 1e-12 {
+		t.Fatalf("WeightedMean = %v, want 22.5", res.WeightedMean)
+	}
+	if res.UnweightedMeanDecimal != "34.166667" {
+		t.Fatalf("UnweightedMeanDecimal = %q, want 34.166667", res.UnweightedMeanDecimal)
+	}
+	if res.DifferentialPrivacyUsed {
+		t.Fatalf("DifferentialPrivacyUsed must be false")
+	}
+	if res.DisclosureNotice == "" {
+		t.Fatalf("DisclosureNotice must be non-empty")
+	}
+	// Contributions must be deterministically sorted by LabID.
+	if res.Labs[0].LabID != "lab-large" || res.Labs[1].LabID != "lab-neg" || res.Labs[2].LabID != "lab-small" {
+		t.Fatalf("unexpected lab ordering: %+v", res.Labs)
+	}
+}
+
+func TestNoRawRowsLeakIntoSummaryOrErrors(t *testing.T) {
+	study := makeTestStudy()
+	labs, _ := makeTestLabs(t, "lab-a")
+
+	csvData := makeCSV("score", "12.34", "56.78", "90.12")
+	summary, err := SummarizeCSV(strings.NewReader(csvData), study, "lab-a", labs["lab-a"].priv, SummarizeOptions{Now: testClock})
+	if err != nil {
+		t.Fatalf("SummarizeCSV: %v", err)
+	}
+	encoded, err := json.Marshal(summary)
+	if err != nil {
+		t.Fatalf("Marshal summary: %v", err)
+	}
+	for _, forbidden := range []string{"SECRET-PATIENT", "private-note", "12.34", "56.78", "90.12"} {
+		if strings.Contains(string(encoded), forbidden) {
+			t.Fatalf("summary leaked raw data %q: %s", forbidden, string(encoded))
+		}
+	}
+
+	// Malformed cell must not leak its raw value into the error message.
+	badCSV := "patient_id,score\nSECRET-PII-999,SENSITIVE-TOKEN-XYZ\n"
+	_, err = SummarizeCSV(strings.NewReader(badCSV), study, "lab-a", labs["lab-a"].priv, SummarizeOptions{Now: testClock})
+	if !errors.Is(err, ErrInvalidCSV) {
+		t.Fatalf("expected ErrInvalidCSV, got %v", err)
+	}
+	if strings.Contains(err.Error(), "SENSITIVE-TOKEN-XYZ") || strings.Contains(err.Error(), "SECRET-PII-999") {
+		t.Fatalf("error leaked raw CSV cell content: %v", err)
+	}
+
+	// Smuggled unknown JSON fields (e.g. raw_rows) must be rejected by strict decoding.
+	var obj map[string]any
+	if err := json.Unmarshal(encoded, &obj); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	obj["raw_rows"] = []string{"SECRET-PATIENT-0001"}
+	smuggled, _ := json.Marshal(obj)
+	if _, err := DecodeSummaryJSON(smuggled); !errors.Is(err, ErrInvalidSummary) {
+		t.Fatalf("expected ErrInvalidSummary for unknown field, got %v", err)
+	}
+}
+
+func TestStudyDigestSensitivity(t *testing.T) {
+	base := makeTestStudy()
+	baseDigest, err := base.Digest()
+	if err != nil {
+		t.Fatalf("Digest: %v", err)
+	}
+	again, err := base.Digest()
+	if err != nil || again != baseDigest {
+		t.Fatalf("Digest not deterministic: %q vs %q (%v)", baseDigest, again, err)
+	}
+
+	mutations := []struct {
+		name string
+		edit func(*StudyDefinition)
+	}{
+		{"study_id", func(s *StudyDefinition) { s.StudyID = "study-2026-02" }},
+		{"title", func(s *StudyDefinition) { s.Title = "Changed Title" }},
+		{"metric_name", func(s *StudyDefinition) { s.MetricName = "other_metric" }},
+		{"value_column", func(s *StudyDefinition) { s.ValueColumn = "other_col" }},
+		{"decimal_places", func(s *StudyDefinition) { s.DecimalPlaces = 3 }},
+		{"unit", func(s *StudyDefinition) { s.Unit = "ms" }},
+		{"min_samples_per_lab", func(s *StudyDefinition) { s.MinSamplesPerLab = 4 }},
+		{"min_labs", func(s *StudyDefinition) { s.MinLabs = 3 }},
+	}
+
+	for _, tc := range mutations {
+		t.Run(tc.name, func(t *testing.T) {
+			mod := base
+			tc.edit(&mod)
+			d, err := mod.Digest()
+			if err != nil {
+				t.Fatalf("Digest(%s): %v", tc.name, err)
+			}
+			if d == baseDigest {
+				t.Fatalf("mutating %s did not change definition digest", tc.name)
+			}
+		})
+	}
+}
+
+func TestRejectDuplicateLab(t *testing.T) {
+	study := makeTestStudy()
+	labs, kr := makeTestLabs(t, "lab-a", "lab-b")
+
+	sA, err := SummarizeCSV(strings.NewReader(makeCSV("score", "10", "20", "30")), study, "lab-a", labs["lab-a"].priv, SummarizeOptions{Now: testClock})
+	if err != nil {
+		t.Fatalf("summarize lab-a: %v", err)
+	}
+	sB, err := SummarizeCSV(strings.NewReader(makeCSV("score", "40", "50", "60")), study, "lab-b", labs["lab-b"].priv, SummarizeOptions{Now: testClock})
+	if err != nil {
+		t.Fatalf("summarize lab-b: %v", err)
+	}
+
+	_, err = Aggregate(study, kr, []LabSummary{sA, sA, sB}, AggregateOptions{})
+	if !errors.Is(err, ErrDuplicateLab) {
+		t.Fatalf("expected ErrDuplicateLab, got %v", err)
+	}
+}
+
+func TestRejectTamperingAndUnpinnedKeys(t *testing.T) {
+	study := makeTestStudy()
+	labs, kr := makeTestLabs(t, "lab-a", "lab-b")
+	rogueLabs, _ := makeTestLabs(t, "lab-rogue", "lab-a")
+
+	sA, err := SummarizeCSV(strings.NewReader(makeCSV("score", "10", "20", "30")), study, "lab-a", labs["lab-a"].priv, SummarizeOptions{Now: testClock})
+	if err != nil {
+		t.Fatalf("summarize lab-a: %v", err)
+	}
+	sB, err := SummarizeCSV(strings.NewReader(makeCSV("score", "40", "50", "60")), study, "lab-b", labs["lab-b"].priv, SummarizeOptions{Now: testClock})
+	if err != nil {
+		t.Fatalf("summarize lab-b: %v", err)
+	}
+
+	cases := []struct {
+		name   string
+		mutate func(LabSummary) LabSummary
+		want   error
+	}{
+		{"tamper sum_scaled", func(s LabSummary) LabSummary { s.SumScaled += 1; return s }, ErrInvalidSignature},
+		{"tamper count", func(s LabSummary) LabSummary { s.Count += 1; return s }, ErrInvalidSignature},
+		{"tamper definition_digest", func(s LabSummary) LabSummary { s.DefinitionDigest = "sha256:0000"; return s }, ErrInvalidSignature},
+		{"tamper study_id", func(s LabSummary) LabSummary { s.StudyID = "other"; return s }, ErrInvalidSignature},
+		{"tamper created_at", func(s LabSummary) LabSummary { s.CreatedAt = "2027-01-01T00:00:00Z"; return s }, ErrInvalidSignature},
+		{"tamper key_id", func(s LabSummary) LabSummary { s.KeyID = "ed25519:deadbeefdeadbeef"; return s }, ErrInvalidSignature},
+		{"corrupt signature", func(s LabSummary) LabSummary { s.Signature = "AAAA"; return s }, ErrInvalidSignature},
+		{"swap lab_id to another pinned lab", func(s LabSummary) LabSummary { s.LabID = "lab-b"; return s }, ErrInvalidSignature},
+		{"unpinned lab", func(s LabSummary) LabSummary {
+			u, _ := SummarizeCSV(strings.NewReader(makeCSV("score", "1", "2", "3")), study, "lab-rogue", rogueLabs["lab-rogue"].priv, SummarizeOptions{Now: testClock})
+			return u
+		}, ErrUnknownLab},
+		{"wrong key signing for pinned lab", func(s LabSummary) LabSummary {
+			u, _ := SummarizeCSV(strings.NewReader(makeCSV("score", "1", "2", "3")), study, "lab-a", rogueLabs["lab-a"].priv, SummarizeOptions{Now: testClock})
+			return u
+		}, ErrInvalidSignature},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mod := tc.mutate(sA)
+			_, err := Aggregate(study, kr, []LabSummary{mod, sB}, AggregateOptions{})
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("%s: got %v, want %v", tc.name, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestRejectIncompatibleDefinition(t *testing.T) {
+	study := makeTestStudy()
+	labs, kr := makeTestLabs(t, "lab-a", "lab-b")
+
+	sA, err := SummarizeCSV(strings.NewReader(makeCSV("score", "10", "20", "30")), study, "lab-a", labs["lab-a"].priv, SummarizeOptions{Now: testClock})
+	if err != nil {
+		t.Fatalf("summarize lab-a: %v", err)
+	}
+
+	otherStudy := study
+	otherStudy.MetricName = "different_metric"
+	sBWrongMetric, err := SummarizeCSV(strings.NewReader(makeCSV("score", "40", "50", "60")), otherStudy, "lab-b", labs["lab-b"].priv, SummarizeOptions{Now: testClock})
+	if err != nil {
+		t.Fatalf("summarize lab-b otherStudy: %v", err)
+	}
+
+	_, err = Aggregate(study, kr, []LabSummary{sA, sBWrongMetric}, AggregateOptions{})
+	if !errors.Is(err, ErrIncompatibleDefinition) {
+		t.Fatalf("expected ErrIncompatibleDefinition, got %v", err)
+	}
+
+	// Different decimal_places also fails.
+	otherScale := study
+	otherScale.DecimalPlaces = 0
+	sBWrongScale, err := SummarizeCSV(strings.NewReader(makeCSV("score", "40", "50", "60")), otherScale, "lab-b", labs["lab-b"].priv, SummarizeOptions{Now: testClock})
+	if err != nil {
+		t.Fatalf("summarize lab-b otherScale: %v", err)
+	}
+	_, err = Aggregate(study, kr, []LabSummary{sA, sBWrongScale}, AggregateOptions{})
+	if !errors.Is(err, ErrIncompatibleDefinition) {
+		t.Fatalf("expected ErrIncompatibleDefinition for decimal_places mismatch, got %v", err)
+	}
+}
+
+func TestRejectOverflowLocalAndAggregate(t *testing.T) {
+	intStudy := StudyDefinition{
+		Schema:           StudySchema,
+		StudyID:          "study-int-overflow",
+		MetricName:       "raw_int",
+		ValueColumn:      "val",
+		DecimalPlaces:    0,
+		MinSamplesPerLab: 2,
+		MinLabs:          2,
+	}
+	labs, kr := makeTestLabs(t, "lab-a", "lab-b")
+
+	// 1. Local positive sum overflow.
+	posOverflowCSV := makeCSV("val", "9223372036854775807", "1")
+	if _, err := SummarizeCSV(strings.NewReader(posOverflowCSV), intStudy, "lab-a", labs["lab-a"].priv, SummarizeOptions{Now: testClock}); !errors.Is(err, ErrOverflow) {
+		t.Fatalf("local positive sum overflow: got %v, want ErrOverflow", err)
+	}
+
+	// 2. Local negative sum overflow.
+	negOverflowCSV := makeCSV("val", "-9223372036854775808", "-1")
+	if _, err := SummarizeCSV(strings.NewReader(negOverflowCSV), intStudy, "lab-a", labs["lab-a"].priv, SummarizeOptions{Now: testClock}); !errors.Is(err, ErrOverflow) {
+		t.Fatalf("local negative sum overflow: got %v, want ErrOverflow", err)
+	}
+
+	// 3. Local parse scaling overflow.
+	decStudy := makeTestStudy()
+	scaleOverflowCSV := makeCSV("score", "92233720368547758.08", "1", "1")
+	if _, err := SummarizeCSV(strings.NewReader(scaleOverflowCSV), decStudy, "lab-a", labs["lab-a"].priv, SummarizeOptions{Now: testClock}); !errors.Is(err, ErrOverflow) {
+		t.Fatalf("local scale overflow: got %v, want ErrOverflow", err)
+	}
+
+	// 4. Aggregate positive sum overflow across two valid signed labs.
+	sA, err := SummarizeCSV(strings.NewReader(makeCSV("val", "9223372036854775800", "5")), intStudy, "lab-a", labs["lab-a"].priv, SummarizeOptions{Now: testClock})
+	if err != nil {
+		t.Fatalf("summarize lab-a: %v", err)
+	}
+	sB, err := SummarizeCSV(strings.NewReader(makeCSV("val", "10", "5")), intStudy, "lab-b", labs["lab-b"].priv, SummarizeOptions{Now: testClock})
+	if err != nil {
+		t.Fatalf("summarize lab-b: %v", err)
+	}
+	if _, err := Aggregate(intStudy, kr, []LabSummary{sA, sB}, AggregateOptions{}); !errors.Is(err, ErrOverflow) {
+		t.Fatalf("aggregate positive sum overflow: got %v, want ErrOverflow", err)
+	}
+
+	// 5. Aggregate negative sum overflow across two valid signed labs.
+	sANeg, err := SummarizeCSV(strings.NewReader(makeCSV("val", "-9223372036854775800", "-5")), intStudy, "lab-a", labs["lab-a"].priv, SummarizeOptions{Now: testClock})
+	if err != nil {
+		t.Fatalf("summarize lab-a neg: %v", err)
+	}
+	sBNeg, err := SummarizeCSV(strings.NewReader(makeCSV("val", "-10", "-5")), intStudy, "lab-b", labs["lab-b"].priv, SummarizeOptions{Now: testClock})
+	if err != nil {
+		t.Fatalf("summarize lab-b neg: %v", err)
+	}
+	if _, err := Aggregate(intStudy, kr, []LabSummary{sANeg, sBNeg}, AggregateOptions{}); !errors.Is(err, ErrOverflow) {
+		t.Fatalf("aggregate negative sum overflow: got %v, want ErrOverflow", err)
+	}
+
+	// 6. Aggregate count overflow (even if sum is 0).
+	digest, _ := intStudy.Digest()
+	countA := LabSummary{
+		Schema:           SummarySchema,
+		StudyID:          intStudy.StudyID,
+		DefinitionDigest: digest,
+		LabID:            "lab-a",
+		Count:            math.MaxInt64 - 1,
+		SumScaled:        0,
+		DecimalPlaces:    0,
+		CreatedAt:        testClock().Format(time.RFC3339),
+	}
+	_ = countA.Sign(labs["lab-a"].priv)
+	countB := LabSummary{
+		Schema:           SummarySchema,
+		StudyID:          intStudy.StudyID,
+		DefinitionDigest: digest,
+		LabID:            "lab-b",
+		Count:            10,
+		SumScaled:        0,
+		DecimalPlaces:    0,
+		CreatedAt:        testClock().Format(time.RFC3339),
+	}
+	_ = countB.Sign(labs["lab-b"].priv)
+	if _, err := Aggregate(intStudy, kr, []LabSummary{countA, countB}, AggregateOptions{}); !errors.Is(err, ErrOverflow) {
+		t.Fatalf("aggregate count overflow: got %v, want ErrOverflow", err)
+	}
+}
+
+func TestRejectTooSmallSamplesAndTooFewLabs(t *testing.T) {
+	study := makeTestStudy() // MinSamplesPerLab=3, MinLabs=2
+	labs, kr := makeTestLabs(t, "lab-a", "lab-b", "lab-c")
+
+	// 1. Local summarization rejects too-small sample (< 3).
+	if _, err := SummarizeCSV(strings.NewReader(makeCSV("score", "10", "20")), study, "lab-a", labs["lab-a"].priv, SummarizeOptions{Now: testClock}); !errors.Is(err, ErrSampleTooSmall) {
+		t.Fatalf("local small sample: got %v, want ErrSampleTooSmall", err)
+	}
+
+	// 2. Aggregator rejects validly signed summary whose count is below study.MinSamplesPerLab.
+	sA, err := SummarizeCSV(strings.NewReader(makeCSV("score", "10", "20", "30")), study, "lab-a", labs["lab-a"].priv, SummarizeOptions{Now: testClock})
+	if err != nil {
+		t.Fatalf("summarize lab-a: %v", err)
+	}
+	digest, _ := study.Digest()
+	tinyB := LabSummary{
+		Schema:           SummarySchema,
+		StudyID:          study.StudyID,
+		DefinitionDigest: digest,
+		LabID:            "lab-b",
+		Count:            2,
+		SumScaled:        4000,
+		DecimalPlaces:    study.DecimalPlaces,
+		CreatedAt:        testClock().Format(time.RFC3339),
+	}
+	if err := tinyB.Sign(labs["lab-b"].priv); err != nil {
+		t.Fatalf("sign tinyB: %v", err)
+	}
+	if _, err := Aggregate(study, kr, []LabSummary{sA, tinyB}, AggregateOptions{}); !errors.Is(err, ErrSampleTooSmall) {
+		t.Fatalf("aggregate small sample: got %v, want ErrSampleTooSmall", err)
+	}
+
+	// 3. Aggregator MinSamplesPerLab override raises floor above study threshold.
+	sB, err := SummarizeCSV(strings.NewReader(makeCSV("score", "10", "20", "30")), study, "lab-b", labs["lab-b"].priv, SummarizeOptions{Now: testClock})
+	if err != nil {
+		t.Fatalf("summarize lab-b: %v", err)
+	}
+	if _, err := Aggregate(study, kr, []LabSummary{sA, sB}, AggregateOptions{MinSamplesPerLab: 5}); !errors.Is(err, ErrSampleTooSmall) {
+		t.Fatalf("aggregate min-samples override: got %v, want ErrSampleTooSmall", err)
+	}
+
+	// 4. Too few labs (1 < study.MinLabs=2).
+	if _, err := Aggregate(study, kr, []LabSummary{sA}, AggregateOptions{}); !errors.Is(err, ErrTooFewLabs) {
+		t.Fatalf("aggregate too few labs: got %v, want ErrTooFewLabs", err)
+	}
+
+	// 5. Too few labs against aggregator policy override (2 < opts.MinLabs=3).
+	if _, err := Aggregate(study, kr, []LabSummary{sA, sB}, AggregateOptions{MinLabs: 3}); !errors.Is(err, ErrTooFewLabs) {
+		t.Fatalf("aggregate min-labs override: got %v, want ErrTooFewLabs", err)
+	}
+}
+
+func TestKeyringAndCSVValidation(t *testing.T) {
+	study := makeTestStudy()
+	labs, kr := makeTestLabs(t, "lab-a", "lab-b")
+
+	// Duplicate lab_id in keyring rejected.
+	dupIDKr := Keyring{Schema: KeyringSchema, Labs: []PinnedLabKey{kr.Labs[0], kr.Labs[0]}}
+	if _, err := dupIDKr.ValidateAndMap(); !errors.Is(err, ErrInvalidKeyring) {
+		t.Fatalf("expected ErrInvalidKeyring for duplicate lab_id, got %v", err)
+	}
+
+	// Shared public key across distinct lab IDs rejected.
+	reusedPub := kr.Labs[0]
+	reusedPub.LabID = "lab-clone"
+	dupPubKr := Keyring{Schema: KeyringSchema, Labs: []PinnedLabKey{kr.Labs[0], reusedPub}}
+	if _, err := dupPubKr.ValidateAndMap(); !errors.Is(err, ErrInvalidKeyring) {
+		t.Fatalf("expected ErrInvalidKeyring for shared public key, got %v", err)
+	}
+
+	// Missing column in CSV rejected.
+	if _, err := SummarizeCSV(strings.NewReader("patient_id,other\n1,10\n2,20\n3,30\n"), study, "lab-a", labs["lab-a"].priv, SummarizeOptions{}); !errors.Is(err, ErrInvalidCSV) {
+		t.Fatalf("missing column: got %v, want ErrInvalidCSV", err)
+	}
+
+	// Duplicate target column in CSV rejected.
+	if _, err := SummarizeCSV(strings.NewReader("score,score\n10,20\n30,40\n50,60\n"), study, "lab-a", labs["lab-a"].priv, SummarizeOptions{}); !errors.Is(err, ErrInvalidCSV) {
+		t.Fatalf("duplicate column: got %v, want ErrInvalidCSV", err)
+	}
+
+	// Excess fractional digits rejected.
+	if _, err := SummarizeCSV(strings.NewReader(makeCSV("score", "1.234", "2.00", "3.00")), study, "lab-a", labs["lab-a"].priv, SummarizeOptions{}); !errors.Is(err, ErrInvalidCSV) {
+		t.Fatalf("excess decimals: got %v, want ErrInvalidCSV", err)
+	}
+
+	// Fractional digits rejected when decimal_places == 0.
+	intStudy := study
+	intStudy.DecimalPlaces = 0
+	if _, err := SummarizeCSV(strings.NewReader(makeCSV("score", "1.5", "2", "3")), intStudy, "lab-a", labs["lab-a"].priv, SummarizeOptions{}); !errors.Is(err, ErrInvalidCSV) {
+		t.Fatalf("fraction with decimal_places=0: got %v, want ErrInvalidCSV", err)
+	}
+}
