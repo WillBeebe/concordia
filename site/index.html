@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f8f9fc" media="(prefers-color-scheme: light)">
+<title>Concordia — Combine results without moving the rows</title>
+<meta name="description" content="Each lab signs only a count and a sum. Concordia verifies every summary against pinned keys and computes the exact count-weighted mean.">
+<link rel="canonical" href="https://catena.fyi/concordia/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://catena.fyi/concordia/">
+<meta property="og:title" content="Concordia — Combine results without moving the rows">
+<meta property="og:description" content="Each lab signs only a count and a sum. Concordia verifies every summary against pinned keys and computes the exact count-weighted mean.">
+<meta property="og:image" content="https://catena.fyi/concordia/favicon.png">
+<meta name="twitter:card" content="summary">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<link rel="icon" type="image/png" href="./favicon.png" sizes="128x128">
+<link rel="icon" href="./favicon.ico" sizes="any">
+<link rel="stylesheet" href="./style.css">
+<script src="./site.js" defer></script>
+</head>
+<body>
+<div class="site" data-page="lead" data-name="Concordia" data-default="mean" style="--accent-l:#17713a;--accent-d:#7fe3a0;--second-l:#2b5fc2;--second-d:#80afff">
+<a href="#main" class="skip">Skip to content</a>
+<header><div class="wrap top">
+<a class="brand" href="#study" aria-label="Concordia home">
+<svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36" fill="none" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round"><path class="mk-a" d="M3 14q3.75-7 7.5 0t7.5 0 7.5 0 7.5 0"/><path class="mk-b" d="M3 23q3.75-7 7.5 0t7.5 0 7.5 0 7.5 0"/></svg>concordia</a>
+<nav class="primary" aria-label="Concordia">
+  <a href="#study">Study</a><a href="#inspector">Inspector</a><a href="#guide">Guide</a>
+</nav>
+<nav class="network" aria-label="Ecosystem"><a href="https://catena.fyi/" target="_blank" rel="noopener">Catena ↗</a><a href="https://nexum.fyi/" target="_blank" rel="noopener">Nexum ↗</a><a href="https://comlink.fyi/" target="_blank" rel="noopener">Comlink ↗</a><a href="https://nectere.fyi/" target="_blank" rel="noopener">Nectere ↗</a><a href="https://github.com/WillBeebe/concordia" target="_blank" rel="noopener">GitHub ↗</a></nav>
+<a class="action" data-brief href="./agents.md"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M4 13H3a1 1 0 0 1-1-1V4a2 2 0 0 1 2-2h8a1 1 0 0 1 1 1v1"/></svg>Copy setup brief</a>
+</div></header>
+<div class="wrap shell">
+<div role="status" class="copy-status"></div>
+<textarea id="agent-instructions" class="brief-field" hidden readonly aria-label="Setup brief"># Try Concordia locally
+
+Each lab signs only a count and a sum. Concordia verifies every summary against pinned keys and computes the exact count-weighted mean.
+
+- Source: https://github.com/WillBeebe/concordia
+- Collection: https://catena.fyi (Catena, infrastructure for verifiable multi-agent cooperation)
+
+## Get Concordia
+
+Use Git and Go 1.26 or newer. Concordia uses only the standard library.
+
+```sh
+git clone https://github.com/WillBeebe/concordia.git
+cd concordia
+```
+
+## Run the demo
+
+The demo runs a three-lab study with cohorts of 5, 15 and 30, and checks all six integrity guards. It prints one `agent-report/v1` object.
+
+```sh
+go run ./cmd/concordia demo
+```
+
+## Aggregate two labs
+
+With a study file, a pinned keyring and one signed summary per lab, aggregate with explicit policy floors.
+
+This step needs a study file, a keyring and two signed summaries. Create them first: https://github.com/WillBeebe/concordia#real-file-workflow-keygen-study-digest-summarize-verify-summary-aggregate
+
+```sh
+go run ./cmd/concordia aggregate \
+  --study study.json \
+  --keyring keyring.json \
+  --min-labs 2 \
+  --min-samples 5 \
+  --out aggregate.json \
+  lab-alpha.summary.json lab-beta.summary.json
+```
+
+## Limits
+
+Concordia computes exact counts and sums and provides no differential privacy. Pin each lab’s public key separately before aggregating.
+</textarea>
+<noscript><p>Read the walkthrough below or <a href="./agents.md">open the setup brief</a>. The interactive checks need JavaScript.</p></noscript>
+<main id="main" tabindex="-1">
+<section class="view" id="study" aria-label="Study">
+  <div class="eyebrow lead">Go library &amp; CLI &nbsp; / &nbsp; Experimental</div>
+  <h1 tabindex="-1">Combine results without moving the rows.</h1>
+  <p class="deck">Each lab analyzes its own data and signs only a count and a sum. Concordia verifies every summary against separately pinned keys and computes the exact count-weighted mean.</p>
+  <div class="panel">
+    <div class="bar between">
+      <span><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" aria-hidden="true"><path d="M5 6v8m2 0h3q5 0 5-5V6"/><circle cx="5" cy="4" r="2"/><circle cx="15" cy="4" r="2"/><circle cx="5" cy="16" r="2"/></svg>Three labs, one mean</span>
+      <span class="sub">concordia <span class="path">/ demo</span></span>
+    </div>
+    <div class="map" data-active="mean">
+      <svg class="lines" viewBox="0 0 1000 320" preserveAspectRatio="none" fill="none" stroke="currentColor" aria-hidden="true">
+<g class="branch c-accent" data-branch="alpha">
+<path d="M 0 160 C 156 120 185 98 378 58 M 622 58 C 815 18 844 200 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 124 185 94 378 58 M 622 58 C 815 22 844 196 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 128 185 90 378 58 M 622 58 C 815 26 844 192 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 132 185 86 378 58 M 622 58 C 815 30 844 188 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 136 185 82 378 58 M 622 58 C 815 34 844 184 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 140 185 78 378 58 M 622 58 C 815 38 844 180 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 144 185 74 378 58 M 622 58 C 815 42 844 176 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 148 185 70 378 58 M 622 58 C 815 46 844 172 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 152 185 66 378 58 M 622 58 C 815 50 844 168 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 156 185 62 378 58 M 622 58 C 815 54 844 164 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 160 185 58 378 58 M 622 58 C 815 58 844 160 1000 160" stroke-opacity=".82"/>
+<path d="M 0 160 C 156 164 185 54 378 58 M 622 58 C 815 62 844 156 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 168 185 50 378 58 M 622 58 C 815 66 844 152 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 172 185 46 378 58 M 622 58 C 815 70 844 148 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 176 185 42 378 58 M 622 58 C 815 74 844 144 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 180 185 38 378 58 M 622 58 C 815 78 844 140 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 184 185 34 378 58 M 622 58 C 815 82 844 136 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 188 185 30 378 58 M 622 58 C 815 86 844 132 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 192 185 26 378 58 M 622 58 C 815 90 844 128 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 196 185 22 378 58 M 622 58 C 815 94 844 124 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 200 185 18 378 58 M 622 58 C 815 98 844 120 1000 160" stroke-opacity=".28"/>
+</g>
+<g class="branch c-mint" data-branch="beta">
+<path d="M 0 160 C 156 120 185 200 378 160 M 622 160 C 815 120 844 200 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 124 185 196 378 160 M 622 160 C 815 124 844 196 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 128 185 192 378 160 M 622 160 C 815 128 844 192 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 132 185 188 378 160 M 622 160 C 815 132 844 188 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 136 185 184 378 160 M 622 160 C 815 136 844 184 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 140 185 180 378 160 M 622 160 C 815 140 844 180 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 144 185 176 378 160 M 622 160 C 815 144 844 176 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 148 185 172 378 160 M 622 160 C 815 148 844 172 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 152 185 168 378 160 M 622 160 C 815 152 844 168 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 156 185 164 378 160 M 622 160 C 815 156 844 164 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 160 185 160 378 160 M 622 160 C 815 160 844 160 1000 160" stroke-opacity=".82"/>
+<path d="M 0 160 C 156 164 185 156 378 160 M 622 160 C 815 164 844 156 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 168 185 152 378 160 M 622 160 C 815 168 844 152 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 172 185 148 378 160 M 622 160 C 815 172 844 148 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 176 185 144 378 160 M 622 160 C 815 176 844 144 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 180 185 140 378 160 M 622 160 C 815 180 844 140 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 184 185 136 378 160 M 622 160 C 815 184 844 136 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 188 185 132 378 160 M 622 160 C 815 188 844 132 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 192 185 128 378 160 M 622 160 C 815 192 844 128 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 196 185 124 378 160 M 622 160 C 815 196 844 124 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 200 185 120 378 160 M 622 160 C 815 200 844 120 1000 160" stroke-opacity=".28"/>
+</g>
+<g class="branch c-second" data-branch="gamma">
+<path d="M 0 160 C 156 120 185 302 378 262 M 622 262 C 815 222 844 200 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 124 185 298 378 262 M 622 262 C 815 226 844 196 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 128 185 294 378 262 M 622 262 C 815 230 844 192 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 132 185 290 378 262 M 622 262 C 815 234 844 188 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 136 185 286 378 262 M 622 262 C 815 238 844 184 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 140 185 282 378 262 M 622 262 C 815 242 844 180 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 144 185 278 378 262 M 622 262 C 815 246 844 176 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 148 185 274 378 262 M 622 262 C 815 250 844 172 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 152 185 270 378 262 M 622 262 C 815 254 844 168 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 156 185 266 378 262 M 622 262 C 815 258 844 164 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 160 185 262 378 262 M 622 262 C 815 262 844 160 1000 160" stroke-opacity=".82"/>
+<path d="M 0 160 C 156 164 185 258 378 262 M 622 262 C 815 266 844 156 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 168 185 254 378 262 M 622 262 C 815 270 844 152 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 172 185 250 378 262 M 622 262 C 815 274 844 148 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 176 185 246 378 262 M 622 262 C 815 278 844 144 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 180 185 242 378 262 M 622 262 C 815 282 844 140 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 184 185 238 378 262 M 622 262 C 815 286 844 136 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 188 185 234 378 262 M 622 262 C 815 290 844 132 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 192 185 230 378 262 M 622 262 C 815 294 844 128 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 196 185 226 378 262 M 622 262 C 815 298 844 124 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 200 185 222 378 262 M 622 262 C 815 302 844 120 1000 160" stroke-opacity=".28"/>
+</g>
+</svg>
+      <a href="#study/study" class="hub start t-accent" data-node="study">
+        <span class="emblem"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 3h11l6 6v20H8zM19 3v6h6M12 16h9M12 21h9"/></svg></span>
+        <span class="name">Study definition<small>Digest shared</small></span></a>
+      <div class="checks"><a href="#study/alpha" data-node="alpha" class="t-ok"><svg class="badge" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>lab-alpha<small>n = 5 · 200 ms</small></span></a><a href="#study/beta" data-node="beta" class="t-ok"><svg class="badge" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>lab-beta<small>n = 15 · 80 ms</small></span></a><a href="#study/gamma" data-node="gamma" class="t-ok"><svg class="badge" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>lab-gamma<small>n = 30 · 50 ms</small></span></a></div>
+      <a href="#study/mean" class="hub end t-ok" data-node="mean">
+        <span class="emblem"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M24 6H8l9 10-9 10h16"/></svg></span>
+        <span class="name">Weighted mean<small>74 ms</small></span></a>
+    </div>
+    <div class="outcome between"><div role="status"><p data-caption="study"><strong>Everyone signs against one definition.</strong> The study fixes the metric, the column, the unit and the minimum cohort. Every summary binds its digest.</p><p data-caption="alpha"><strong>The smallest lab has the highest mean.</strong> Five local rows with a mean of 200 ms. Only the count and the sum leave the lab.</p><p data-caption="beta"><strong>A mid-sized lab.</strong> Fifteen rows with a mean of 80 ms, signed with the lab’s own Ed25519 key.</p><p data-caption="gamma"><strong>The largest lab carries the most weight.</strong> Thirty rows with a mean of 50 ms. More samples mean more weight in the combined result.</p><p data-caption="mean" class="is-default"><strong>74 ms, weighted by sample count.</strong> Fifty measurements from three labs of unequal size. Giving each lab equal weight would say 110 ms.</p></div>
+      <a class="more inspect-link" href="#inspector/mean">Inspect evidence →</a>
+    </div>
+  </div>
+  <div class="foot between"><a href="https://github.com/WillBeebe/concordia" target="_blank" rel="noopener">View the Go source ↗</a><a href="#guide">Run it locally →</a></div>
+  <div class="features"><div><h3>Raw rows stay home</h3><p>Each lab emits a signed count and sum bound to the study definition. The CSV never leaves local analysis.</p></div><div><h3>Exact arithmetic</h3><p>Fixed-point integers, checked addition and exact rational output. No floating-point drift in anything that gets signed.</p></div><div><h3>A bad cohort fails closed</h3><p>Duplicate labs, unknown labs, bad signatures, incompatible definitions, overflow and cohorts below the minimum are all rejected.</p></div></div>
+</section>
+
+<section class="view" id="inspector" aria-label="Inspector">
+  <h1 tabindex="-1">Inspect the study.</h1>
+  <p class="deck">See what each lab disclosed and why the weighted answer differs from the naive one. Change a number in the arithmetic to see the digest move.</p>
+  <div class="panel">
+    <div class="bar between"><span class="eyebrow">Three labs, one mean</span><span class="sub">Demo study · three labs</span></div>
+    <div class="split">
+      <nav class="timeline interactive" aria-label="Evidence records"><a href="#inspector/study" data-step="study"><i></i><span>Study definition<small>Digest shared</small></span></a><a href="#inspector/alpha" data-step="alpha"><i></i><span>lab-alpha<small>n = 5 · 200 ms</small></span></a><a href="#inspector/beta" data-step="beta"><i></i><span>lab-beta<small>n = 15 · 80 ms</small></span></a><a href="#inspector/gamma" data-step="gamma"><i></i><span>lab-gamma<small>n = 30 · 50 ms</small></span></a><a href="#inspector/mean" data-step="mean"><i></i><span>Weighted mean<small>74 ms</small></span></a></nav>
+      <div class="reading">
+        <div aria-live="polite">
+        <article data-record="study" class="t-accent">
+          <div class="between"><span class="eyebrow">Record 01 / 05</span>
+            <span class="status">Digest shared</span></div>
+          <h2>Everyone signs against one definition</h2><p>The definition digest covers the study ID, title, metric, value column, decimal places, unit and both minimums. A summary for a different study, metric or scale is rejected as incompatible.</p>
+          <dl><dt>Command</dt><dd>concordia study-digest</dd><dt>Value column</dt><dd>latency_ms</dd></dl>
+          
+        </article>
+        <article data-record="alpha" class="t-ok">
+          <div class="between"><span class="eyebrow">Record 02 / 05</span>
+            <span class="status">n = 5 · 200 ms</span></div>
+          <h2>The smallest lab has the highest mean</h2><p><code>summarize</code> streams the local CSV row by row and emits a signed count and scaled sum. Raw rows never leave local analysis, and strict decoding rejects unknown fields in a summary file.</p>
+          <dl><dt>Command</dt><dd>concordia summarize</dd><dt>Leaves the lab</dt><dd>count 5 · sum 1000.00 ms</dd></dl>
+          
+        </article>
+        <article data-record="beta" class="t-ok">
+          <div class="between"><span class="eyebrow">Record 03 / 05</span>
+            <span class="status">n = 15 · 80 ms</span></div>
+          <h2>A mid-sized lab</h2><p>Public keys are never trusted from a summary. The aggregator resolves each lab from an operator-managed keyring and rejects duplicate labs and shared keys.</p>
+          <dl><dt>Command</dt><dd>concordia verify-summary</dd><dt>Leaves the lab</dt><dd>count 15 · sum 1200.00 ms</dd></dl>
+          
+        </article>
+        <article data-record="gamma" class="t-ok">
+          <div class="between"><span class="eyebrow">Record 04 / 05</span>
+            <span class="status">n = 30 · 50 ms</span></div>
+          <h2>The largest lab carries the most weight</h2><p>Values are parsed into scaled integers with checked addition at every step, so signed artifacts never depend on floating-point rounding.</p>
+          <dl><dt>Command</dt><dd>concordia summarize</dd><dt>Leaves the lab</dt><dd>count 30 · sum 1500.00 ms</dd></dl>
+          
+        </article>
+        <article data-record="mean" class="t-ok">
+          <div class="between"><span class="eyebrow">Record 05 / 05</span>
+            <span class="status">74 ms</span></div>
+          <h2>74 ms, weighted by sample count</h2><p>3,700 ms across 50 samples is exactly 74 ms. Averaging the three lab means gives 110 ms. Outputs include an exact reduced fraction as well as a rounded decimal, so a very small mean is never lost to display rounding.</p>
+          <dl><dt>Command</dt><dd>concordia aggregate</dd><dt>Unweighted mean</dt><dd>110 ms</dd></dl>
+          
+          <div class="artifact" data-size="33" data-digest="3044f6b5ff1afaa305b3fba9bffbf7aadc28705e31d44e8f8691c1ed0b0c223a">
+            <label for="bytes-concordia-mean">Output · arithmetic</label>
+            <textarea id="bytes-concordia-mean" rows="1" spellcheck="false" maxlength="2048">(5*200 + 15*80 + 30*50) / 50 = 74</textarea>
+            <div class="hash">SHA-256 · 33 bytes <code>3044f6b5ff1afaa305b3fba9bffbf7aadc28705e31d44e8f8691c1ed0b0c223a</code></div>
+            <div class="check actions interactive">
+              <button class="small" type="button" data-check>Check bytes</button>
+              <button class="plain" type="button" data-reset>Reset</button>
+              <span role="status"></span>
+            </div>
+          </div>
+        </article></div>
+        <p class="hint byte-help">Your browser checks the size and SHA-256 digest of the example bytes locally. Run the CLI to verify signed summaries.</p>
+        <div class="between actions interactive"><a class="see-node" href="#study">← View in study</a><a class="more next" href="#inspector/beta">Next record →</a></div>
+      </div>
+    </div>
+  </div>
+  <div class="notes"><details><summary>Is this differential privacy?</summary><p>No. Concordia computes exact counts and sums. It adds no noise and tracks no privacy budget.</p><p>Exact aggregates still carry disclosure risks: differencing across studies, small cohorts, dominant outliers and repeated queries. Do not use this milestone as a standalone privacy defense for sensitive human-subjects data.</p></details><details><summary>What can a signature not prove?</summary><p>A signature proves the summary came from a lab’s key and was not altered. It does not prove the lab computed it honestly from unmanipulated rows.</p></details><details><summary>How does Nectere use it?</summary><p>A coordinator can commit a task to a Concordia weighted aggregate before leasing it. The evidence returns in the <code>aggregation</code> slot. Nectere checks the policy digest, quorum and signatures, then recomputes the aggregate from the signed summaries.</p><div class="commands"><pre><code>dag-ctl aggregate --input FILE</code></pre><button class="small interactive" type="button" data-copy>Copy</button></div><a href="https://github.com/WillBeebe/nectere/blob/main/docs/COOPERATION_CLI.md#combine-measurements" target="_blank" rel="noopener">Combine measurements in Nectere ↗</a></details><details><summary>What gets rejected?</summary><p>A duplicate lab submission, an unpinned lab, a tampered payload, a mismatched study or scale, a 64-bit overflow, a cohort below the per-lab minimum, too few labs and unknown JSON fields in a summary.</p></details></div>
+</section>
+
+<section class="view" id="guide" aria-label="Guide">
+  <div class="opening">
+    <div>
+      <div class="eyebrow">Concordia &nbsp; / &nbsp; Quick start</div>
+      <h1 tabindex="-1">Your first<br><em>study.</em></h1>
+      <p class="deck">Run the three-lab demo offline. Then summarize two CSV files of your own and aggregate them.</p>
+    </div>
+    <svg viewBox="0 0 512 320" aria-hidden="true" class="engraving" fill="none" stroke="currentColor" stroke-width="1">
+<g class="e-a">
+<ellipse cx="256" cy="160" rx="196.0" ry="52.0" transform="rotate(0.0 256 160)"/>
+<ellipse cx="256" cy="160" rx="191.0" ry="54.6" transform="rotate(8.2 256 160)"/>
+<ellipse cx="256" cy="160" rx="186.0" ry="57.2" transform="rotate(16.4 256 160)"/>
+<ellipse cx="256" cy="160" rx="181.0" ry="59.8" transform="rotate(24.6 256 160)"/>
+<ellipse cx="256" cy="160" rx="176.0" ry="62.4" transform="rotate(32.8 256 160)"/>
+<ellipse cx="256" cy="160" rx="171.0" ry="65.0" transform="rotate(41.0 256 160)"/>
+<ellipse cx="256" cy="160" rx="166.0" ry="67.6" transform="rotate(49.2 256 160)"/>
+<ellipse cx="256" cy="160" rx="161.0" ry="70.2" transform="rotate(57.4 256 160)"/>
+<ellipse cx="256" cy="160" rx="156.0" ry="72.8" transform="rotate(65.6 256 160)"/>
+<ellipse cx="256" cy="160" rx="151.0" ry="75.4" transform="rotate(73.8 256 160)"/>
+<ellipse cx="256" cy="160" rx="146.0" ry="78.0" transform="rotate(82.0 256 160)"/>
+<ellipse cx="256" cy="160" rx="141.0" ry="80.6" transform="rotate(90.2 256 160)"/>
+<ellipse cx="256" cy="160" rx="136.0" ry="83.2" transform="rotate(98.4 256 160)"/>
+<ellipse cx="256" cy="160" rx="131.0" ry="85.8" transform="rotate(106.6 256 160)"/>
+<ellipse cx="256" cy="160" rx="126.0" ry="88.4" transform="rotate(114.8 256 160)"/>
+<ellipse cx="256" cy="160" rx="121.0" ry="91.0" transform="rotate(123.0 256 160)"/>
+<ellipse cx="256" cy="160" rx="116.0" ry="93.6" transform="rotate(131.2 256 160)"/>
+<ellipse cx="256" cy="160" rx="111.0" ry="96.2" transform="rotate(139.4 256 160)"/>
+<ellipse cx="256" cy="160" rx="106.0" ry="98.8" transform="rotate(147.6 256 160)"/>
+<ellipse cx="256" cy="160" rx="101.0" ry="101.4" transform="rotate(155.8 256 160)"/>
+<ellipse cx="256" cy="160" rx="96.0" ry="104.0" transform="rotate(164.0 256 160)"/>
+<ellipse cx="256" cy="160" rx="91.0" ry="106.6" transform="rotate(172.2 256 160)"/>
+</g>
+<g class="e-b">
+<ellipse cx="256" cy="160" rx="150.0" ry="52.0" transform="rotate(4.1 256 160)"/>
+<ellipse cx="256" cy="160" rx="145.0" ry="54.6" transform="rotate(12.3 256 160)"/>
+<ellipse cx="256" cy="160" rx="140.0" ry="57.2" transform="rotate(20.5 256 160)"/>
+<ellipse cx="256" cy="160" rx="135.0" ry="59.8" transform="rotate(28.7 256 160)"/>
+<ellipse cx="256" cy="160" rx="130.0" ry="62.4" transform="rotate(36.9 256 160)"/>
+<ellipse cx="256" cy="160" rx="125.0" ry="65.0" transform="rotate(45.1 256 160)"/>
+<ellipse cx="256" cy="160" rx="120.0" ry="67.6" transform="rotate(53.3 256 160)"/>
+<ellipse cx="256" cy="160" rx="115.0" ry="70.2" transform="rotate(61.5 256 160)"/>
+<ellipse cx="256" cy="160" rx="110.0" ry="72.8" transform="rotate(69.7 256 160)"/>
+<ellipse cx="256" cy="160" rx="105.0" ry="75.4" transform="rotate(77.9 256 160)"/>
+<ellipse cx="256" cy="160" rx="100.0" ry="78.0" transform="rotate(86.1 256 160)"/>
+<ellipse cx="256" cy="160" rx="95.0" ry="80.6" transform="rotate(94.3 256 160)"/>
+<ellipse cx="256" cy="160" rx="90.0" ry="83.2" transform="rotate(102.5 256 160)"/>
+<ellipse cx="256" cy="160" rx="85.0" ry="85.8" transform="rotate(110.7 256 160)"/>
+<ellipse cx="256" cy="160" rx="80.0" ry="88.4" transform="rotate(118.9 256 160)"/>
+<ellipse cx="256" cy="160" rx="75.0" ry="91.0" transform="rotate(127.1 256 160)"/>
+<ellipse cx="256" cy="160" rx="70.0" ry="93.6" transform="rotate(135.3 256 160)"/>
+<ellipse cx="256" cy="160" rx="65.0" ry="96.2" transform="rotate(143.5 256 160)"/>
+<ellipse cx="256" cy="160" rx="60.0" ry="98.8" transform="rotate(151.7 256 160)"/>
+<ellipse cx="256" cy="160" rx="55.0" ry="101.4" transform="rotate(159.9 256 160)"/>
+<ellipse cx="256" cy="160" rx="50.0" ry="104.0" transform="rotate(168.1 256 160)"/>
+<ellipse cx="256" cy="160" rx="45.0" ry="106.6" transform="rotate(176.3 256 160)"/>
+</g>
+</svg>
+  </div>
+  <div class="folio between"><h2>Run it locally</h2><span class="eyebrow interactive folio-step">Step 01 of 03</span></div>
+  <nav class="chapters interactive" aria-label="Getting started"><a href="#guide/start"><i>01</i>Get Concordia</a><a href="#guide/demo"><i>02</i>Run the demo</a><a href="#guide/aggregate"><i>03</i>Aggregate two labs</a></nav>
+  <div class="chapters-body"><article data-chapter="start"><p>Use Git and Go 1.26 or newer. Concordia uses only the standard library.</p><div class="commands"><pre><code>git clone https://github.com/WillBeebe/concordia.git
+cd concordia</code></pre><button class="small interactive" type="button" data-copy>Copy commands</button></div><a class="more interactive" href="#guide/demo">Run the demo →</a></article><article data-chapter="demo"><p>The demo runs a three-lab study with cohorts of 5, 15 and 30, and checks all six integrity guards. It prints one <code>agent-report/v1</code> object.</p><div class="commands"><pre><code>go run ./cmd/concordia demo</code></pre><button class="small interactive" type="button" data-copy>Copy commands</button></div><a class="more interactive" href="#guide/aggregate">Aggregate two labs →</a></article><article data-chapter="aggregate"><p>With a study file, a pinned keyring and one signed summary per lab, aggregate with explicit policy floors. <a href="https://github.com/WillBeebe/concordia#real-file-workflow-keygen-study-digest-summarize-verify-summary-aggregate" target="_blank" rel="noopener">Create the files first ↗</a></p><div class="commands"><pre><code>go run ./cmd/concordia aggregate \
+  --study study.json \
+  --keyring keyring.json \
+  --min-labs 2 \
+  --min-samples 5 \
+  --out aggregate.json \
+  lab-alpha.summary.json lab-beta.summary.json</code></pre><button class="small interactive" type="button" data-copy>Copy commands</button></div><a class="more" href="#inspector/alpha">Inspect the study →</a></article></div>
+  <div class="foot between"><span>Go 1.26+ · standard library only</span><a href="https://github.com/WillBeebe/concordia" target="_blank" rel="noopener">Read the README ↗</a></div>
+  <div class="notes"><details><summary>How does a lab produce its summary?</summary><p>Each lab generates its own key and summarizes its own CSV. Keep the private key on the lab’s machine and send only the public key to the coordinator’s keyring.</p><div class="commands"><pre><code>go run ./cmd/concordia keygen --lab lab-alpha --private-out lab-alpha.key.json --public-out lab-alpha.pub.json
+go run ./cmd/concordia summarize --study study.json --csv lab-alpha.csv \
+  --key lab-alpha.key.json --out lab-alpha.summary.json</code></pre><button class="small interactive" type="button" data-copy>Copy</button></div></details><details><summary>What do the exit codes mean?</summary><p>0 is success. 1 is a verification, validation or runtime error. 2 is a usage error.</p></details></div>
+</section>
+</main>
+<footer class="between"><nav class="network" aria-label="Resources"><a href="https://catena.fyi/" target="_blank" rel="noopener">Catena ↗</a><a href="https://nexum.fyi/" target="_blank" rel="noopener">Nexum ↗</a><a href="https://comlink.fyi/" target="_blank" rel="noopener">Comlink ↗</a><a href="https://nectere.fyi/" target="_blank" rel="noopener">Nectere ↗</a><a href="https://github.com/WillBeebe/concordia" target="_blank" rel="noopener">GitHub ↗</a><a href="./agents.md">agents.md</a></nav><span>Experimental · no differential privacy</span></footer>
+</div>
+</div>
+</body>
+</html>

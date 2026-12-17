@@ -1,4 +1,20 @@
-# Concordia
+<p align="center">
+  <img src="site/logo.svg" width="72" height="72" alt="Concordia" />
+</p>
+
+<h1 align="center">Concordia</h1>
+
+<p align="center">
+  <strong>Combine results without moving the rows.</strong><br />
+  Each lab signs only a count and a sum. Concordia verifies every summary against pinned keys and computes the exact count-weighted mean.
+</p>
+
+<p align="center">
+  <a href="site/agents.md">Agent Brief</a> ·
+  <a href="#quickstart--working-commands">Quickstart</a> ·
+  <a href="#aggregate-disclosure-limits--privacy-boundaries">Privacy Boundaries</a> ·
+  <a href="https://catena.fyi">Catena</a>
+</p>
 
 **Concordia** (`github.com/WillBeebe/concordia`) is a standalone, experimental Go 1.26 federated experiment toolkit built exclusively on the Go standard library.
 
@@ -161,3 +177,7 @@ This repository is a standalone first milestone with zero external dependencies.
 Run `go run ./cmd/concordia demo` to print an example report for [Legatus](https://github.com/WillBeebe/legatus).
 
 The [Nexum ecosystem roadmap](https://github.com/WillBeebe/nexum/blob/main/docs/ECOSYSTEM_ROADMAP.md) covers signed agreements, encrypted calls with [Comlink](https://github.com/WillBeebe/comlink-client), and coordinated work with [Nectere](https://github.com/WillBeebe/nectere).
+
+## Website
+
+The static site for Concordia lives in [site/](site/) and has no dependencies. Check it with `python3 site/build.py --check`, or run `python3 site/build.py` and serve `site/dist`. To deploy, set the Vercel root directory to `site`.
