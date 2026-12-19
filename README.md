@@ -13,7 +13,16 @@
   <a href="site/agents.md">Agent Brief</a> ·
   <a href="#quickstart--working-commands">Quickstart</a> ·
   <a href="#aggregate-disclosure-limits--privacy-boundaries">Privacy Boundaries</a> ·
-  <a href="https://catena.fyi">Catena</a>
+  <a href="https://catena.fyi/concordia/">Tier 0 · Catena collection</a>
+</p>
+
+<p align="center">
+  <a href="https://catena.fyi/">Catena</a> ·
+  <a href="https://comlink.fyi/">Comlink</a> ·
+  <a href="https://nexum.fyi/">Nexum</a> ·
+  <a href="https://fari.fyi/">Fari</a> ·
+  <a href="https://nectere.fyi/">Nectere</a> ·
+  <a href="https://catena.fyi/engineering.html">Engineering</a>
 </p>
 
 **Concordia** (`github.com/WillBeebe/concordia`) is a standalone, experimental Go 1.26 federated experiment toolkit built exclusively on the Go standard library.
@@ -176,8 +185,8 @@ This repository is a standalone first milestone with zero external dependencies.
 
 Run `go run ./cmd/concordia demo` to print an example report for [Legatus](https://github.com/WillBeebe/legatus).
 
-The [Nexum ecosystem roadmap](https://github.com/WillBeebe/nexum/blob/main/docs/ECOSYSTEM_ROADMAP.md) covers signed agreements, encrypted calls with [Comlink](https://github.com/WillBeebe/comlink-client), and coordinated work with [Nectere](https://github.com/WillBeebe/nectere).
+The [Catena roadmap](https://github.com/WillBeebe/catena/blob/main/ROADMAP.md) covers signed agreements, encrypted calls with [Comlink](https://github.com/WillBeebe/comlink), and coordinated work with [Nectere](https://github.com/WillBeebe/nectere).
 
 ## Website
 
-The static site for Concordia lives in [site/](site/) and has no dependencies. Check it with `python3 site/build.py --check`, or run `python3 site/build.py` and serve `site/dist`. To deploy, set the Vercel root directory to `site`.
+The static site for Concordia lives in [site/](site/) and has no dependencies. Check it with `python3 site/build.py --check`, or run `python3 site/build.py` and serve `site/dist`. For a standalone Vercel build, set the root directory to `site`. The Catena route opens the collection entry instead.

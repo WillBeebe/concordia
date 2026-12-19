@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f8f9fc" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#080b13" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f6fa" media="(prefers-color-scheme: light)">
 <title>Concordia — Combine results without moving the rows</title>
 <meta name="description" content="Each lab signs only a count and a sum. Concordia verifies every summary against pinned keys and computes the exact count-weighted mean.">
 <link rel="canonical" href="https://catena.fyi/concordia/">
@@ -13,7 +13,7 @@
 <meta property="og:url" content="https://catena.fyi/concordia/">
 <meta property="og:title" content="Concordia — Combine results without moving the rows">
 <meta property="og:description" content="Each lab signs only a count and a sum. Concordia verifies every summary against pinned keys and computes the exact count-weighted mean.">
-<meta property="og:image" content="https://catena.fyi/concordia/favicon.png">
+<meta property="og:image" content="https://catena.fyi/favicon.png">
 <meta name="twitter:card" content="summary">
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <link rel="icon" type="image/png" href="./favicon.png" sizes="128x128">
@@ -24,13 +24,22 @@
 <body>
 <div class="site" data-page="lead" data-name="Concordia" data-default="mean" style="--accent-l:#17713a;--accent-d:#7fe3a0;--second-l:#2b5fc2;--second-d:#80afff">
 <a href="#main" class="skip">Skip to content</a>
+<div class="rail"><nav class="wrap network" aria-label="Ecosystem">
+  <a href="https://catena.fyi/">Catena</a>
+  <a href="https://comlink.fyi/">Comlink</a>
+  <a href="https://nexum.fyi/">Nexum</a>
+  <a href="https://fari.fyi/">Fari</a>
+  <a href="https://nectere.fyi/">Nectere</a>
+  <a class="engineering" href="https://catena.fyi/engineering.html">Engineering</a>
+  <a href="https://catena.fyi/#collection">Collection</a>
+  <a href="https://github.com/WillBeebe/concordia" target="_blank" rel="noopener">GitHub ↗</a>
+</nav></div>
 <header><div class="wrap top">
 <a class="brand" href="#study" aria-label="Concordia home">
 <svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36" fill="none" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round"><path class="mk-a" d="M3 14q3.75-7 7.5 0t7.5 0 7.5 0 7.5 0"/><path class="mk-b" d="M3 23q3.75-7 7.5 0t7.5 0 7.5 0 7.5 0"/></svg>concordia</a>
 <nav class="primary" aria-label="Concordia">
   <a href="#study">Study</a><a href="#inspector">Inspector</a><a href="#guide">Guide</a>
 </nav>
-<nav class="network" aria-label="Ecosystem"><a href="https://catena.fyi/" target="_blank" rel="noopener">Catena ↗</a><a href="https://nexum.fyi/" target="_blank" rel="noopener">Nexum ↗</a><a href="https://comlink.fyi/" target="_blank" rel="noopener">Comlink ↗</a><a href="https://nectere.fyi/" target="_blank" rel="noopener">Nectere ↗</a><a href="https://github.com/WillBeebe/concordia" target="_blank" rel="noopener">GitHub ↗</a></nav>
 <a class="action" data-brief href="./agents.md"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M4 13H3a1 1 0 0 1-1-1V4a2 2 0 0 1 2-2h8a1 1 0 0 1 1 1v1"/></svg>Copy setup brief</a>
 </div></header>
 <div class="wrap shell">
@@ -82,7 +91,7 @@ Concordia computes exact counts and sums and provides no differential privacy. P
 <noscript><p>Read the walkthrough below or <a href="./agents.md">open the setup brief</a>. The interactive checks need JavaScript.</p></noscript>
 <main id="main" tabindex="-1">
 <section class="view" id="study" aria-label="Study">
-  <div class="eyebrow lead">Go library &amp; CLI &nbsp; / &nbsp; Experimental</div>
+  <div class="eyebrow lead">Go library &amp; CLI &nbsp; / &nbsp; Tier 0</div>
   <h1 tabindex="-1">Combine results without moving the rows.</h1>
   <p class="deck">Each lab analyzes its own data and signs only a count and a sum. Concordia verifies every summary against separately pinned keys and computes the exact count-weighted mean.</p>
   <div class="panel">
@@ -314,7 +323,15 @@ go run ./cmd/concordia summarize --study study.json --csv lab-alpha.csv \
   --key lab-alpha.key.json --out lab-alpha.summary.json</code></pre><button class="small interactive" type="button" data-copy>Copy</button></div></details><details><summary>What do the exit codes mean?</summary><p>0 is success. 1 is a verification, validation or runtime error. 2 is a usage error.</p></details></div>
 </section>
 </main>
-<footer class="between"><nav class="network" aria-label="Resources"><a href="https://catena.fyi/" target="_blank" rel="noopener">Catena ↗</a><a href="https://nexum.fyi/" target="_blank" rel="noopener">Nexum ↗</a><a href="https://comlink.fyi/" target="_blank" rel="noopener">Comlink ↗</a><a href="https://nectere.fyi/" target="_blank" rel="noopener">Nectere ↗</a><a href="https://github.com/WillBeebe/concordia" target="_blank" rel="noopener">GitHub ↗</a><a href="./agents.md">agents.md</a></nav><span>Experimental · no differential privacy</span></footer>
+<footer class="between"><nav class="network" aria-label="Resources">
+  <a href="https://catena.fyi/">Catena</a>
+  <a href="https://comlink.fyi/">Comlink</a>
+  <a href="https://nexum.fyi/">Nexum</a>
+  <a href="https://fari.fyi/">Fari</a>
+  <a href="https://nectere.fyi/">Nectere</a>
+  <a href="https://github.com/WillBeebe/concordia" target="_blank" rel="noopener">GitHub ↗</a>
+  <a href="./agents.md">agents.md</a>
+</nav><span>Tier 0 · no differential privacy</span></footer>
 </div>
 </div>
 </body>
