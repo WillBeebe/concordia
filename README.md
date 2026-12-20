@@ -189,4 +189,4 @@ The [Catena roadmap](https://github.com/WillBeebe/catena/blob/main/ROADMAP.md) c
 
 ## Website
 
-The static site for Concordia lives in [site/](site/) and has no dependencies. Check it with `python3 site/build.py --check`, or run `python3 site/build.py` and serve `site/dist`. For a standalone Vercel build, set the root directory to `site`. The Catena route opens the collection entry instead.
+The static site for Concordia lives in [site/](site/) and has no dependencies. Check it with `go run ./cmd/concordia-site --check`, or run `go run ./cmd/concordia-site` and serve `site/dist`. For a standalone Vercel build, set the root directory to `site`. The Catena route opens the collection entry instead.
