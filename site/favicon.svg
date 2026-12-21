@@ -1,12 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="36" height="36" fill="none" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round">
-  <style>
-    .a { stroke: #17713a; }
-    .b { stroke: #2b5fc2; }
-    @media (prefers-color-scheme: dark) {
-      .a { stroke: #7fe3a0; }
-      .b { stroke: #80afff; }
-    }
-  </style>
-  <path class="a" d="M3 14q3.75-7 7.5 0t7.5 0 7.5 0 7.5 0"/>
-  <path class="b" d="M3 23q3.75-7 7.5 0t7.5 0 7.5 0 7.5 0"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-label="Concordia"><title>Concordia</title><rect x="2.50" y="2.50" width="59.00" height="59.00" rx="14" fill="#340f26" stroke="#eec572" stroke-width="3.0"/><path d="M9 19 Q21 11 32 19 T55 19" stroke="#ff9771" stroke-width="4.2" stroke-linecap="round"/><path d="M9 32 Q21 24 32 32 T55 32" stroke="#eec572" stroke-width="5.2" stroke-linecap="round"/><path d="M9 46 Q21 38 32 46 T55 46" stroke="#f590aa" stroke-width="6.8" stroke-linecap="round"/></svg>

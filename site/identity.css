@@ -1,0 +1,730 @@
+/* Catena 1.0 bespoke world stylesheet — 14 Concordia (The uneven choir) */
+/* Signature polarity: dark. Zero external fonts, zero imports. */
+
+[data-world="concordia"] {
+  --cid-bg: #340f26;
+  --cid-surface: #421531;
+  --cid-surface-alt: #521c3e;
+  --cid-ink: #fee8c0;
+  --cid-ink-muted: #e5c3b5;
+  --cid-accent: #eec572;
+  --cid-accent-2: #ff9771;
+  --cid-accent-ink: #340f26;
+  --cid-link: #eec572;
+  --cid-highlight: #f590aa;
+  --cid-border: #6a2850;
+  --cid-border-strong: #eec572;
+  --bg: #340f26;
+  --bg-canvas: #340f26;
+  --bg-panel: #421531;
+  --bg-card: #421531;
+  --bg-sec: #521c3e;
+  --surface: #421531;
+  --paper: #340f26;
+  --fg: #fee8c0;
+  --fg-dim: #e5c3b5;
+  --fg-mute: #e5c3b5;
+  --ink: #fee8c0;
+  --ink-dim: #e5c3b5;
+  --ink-mute: #e5c3b5;
+  --accent: #eec572;
+  --second: #ff9771;
+  --line: #6a2850;
+  --line-hi: #eec572;
+  --border: #6a2850;
+  --cid-font-display: Georgia, 'Times New Roman', serif;
+  --cid-font-body: 'Adwaita Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, Helvetica, sans-serif;
+  --cid-font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Courier New', monospace;
+  --cid-display-weight: 400;
+  --cid-display-style: italic;
+  --cid-display-tracking: -0.025em;
+  background-color: var(--cid-bg);
+  color: var(--cid-ink);
+  font-family: var(--cid-font-body);
+  min-height: 100%;
+}
+
+:where(:root[data-theme="light"]) [data-world="concordia"]:not([data-world-mode="native"]),
+[data-world="concordia"][data-theme="light"]:not([data-world-mode="native"]),
+[data-world="concordia"][data-world-mode="alt"] {
+  --cid-bg: #fdf6eb;
+  --cid-surface: #ffffff;
+  --cid-surface-alt: #f5e6d8;
+  --cid-ink: #340f26;
+  --cid-ink-muted: #6a3a54;
+  --cid-accent: #9e3b5c;
+  --cid-accent-2: #b85a1c;
+  --cid-accent-ink: #ffffff;
+  --cid-link: #8f3151;
+  --cid-highlight: #9e3b5c;
+  --cid-border: #e3c9c0;
+  --cid-border-strong: #9e3b5c;
+  --bg: #fdf6eb;
+  --bg-canvas: #fdf6eb;
+  --bg-panel: #ffffff;
+  --bg-card: #ffffff;
+  --bg-sec: #f5e6d8;
+  --surface: #ffffff;
+  --paper: #fdf6eb;
+  --fg: #340f26;
+  --fg-dim: #6a3a54;
+  --fg-mute: #6a3a54;
+  --ink: #340f26;
+  --ink-dim: #6a3a54;
+  --ink-mute: #6a3a54;
+  --accent: #9e3b5c;
+  --second: #b85a1c;
+  --line: #e3c9c0;
+  --line-hi: #9e3b5c;
+  --border: #e3c9c0;
+}
+
+[data-world="concordia"][data-world-mode="native"] {
+  --cid-bg: #340f26;
+  --cid-surface: #421531;
+  --cid-surface-alt: #521c3e;
+  --cid-ink: #fee8c0;
+  --cid-ink-muted: #e5c3b5;
+  --cid-accent: #eec572;
+  --cid-accent-2: #ff9771;
+  --cid-accent-ink: #340f26;
+  --cid-link: #eec572;
+  --cid-highlight: #f590aa;
+  --cid-border: #6a2850;
+  --cid-border-strong: #eec572;
+  --bg: #340f26;
+  --bg-canvas: #340f26;
+  --bg-panel: #421531;
+  --bg-card: #421531;
+  --bg-sec: #521c3e;
+  --surface: #421531;
+  --paper: #340f26;
+  --fg: #fee8c0;
+  --fg-dim: #e5c3b5;
+  --fg-mute: #e5c3b5;
+  --ink: #fee8c0;
+  --ink-dim: #e5c3b5;
+  --ink-mute: #e5c3b5;
+  --accent: #eec572;
+  --second: #ff9771;
+  --line: #6a2850;
+  --line-hi: #eec572;
+  --border: #6a2850;
+}
+
+[data-world="concordia"][data-world-mode="alt"] {
+  --cid-bg: #fdf6eb;
+  --cid-surface: #ffffff;
+  --cid-surface-alt: #f5e6d8;
+  --cid-ink: #340f26;
+  --cid-ink-muted: #6a3a54;
+  --cid-accent: #9e3b5c;
+  --cid-accent-2: #b85a1c;
+  --cid-accent-ink: #ffffff;
+  --cid-link: #8f3151;
+  --cid-highlight: #9e3b5c;
+  --cid-border: #e3c9c0;
+  --cid-border-strong: #9e3b5c;
+  --bg: #fdf6eb;
+  --bg-canvas: #fdf6eb;
+  --bg-panel: #ffffff;
+  --bg-card: #ffffff;
+  --bg-sec: #f5e6d8;
+  --surface: #ffffff;
+  --paper: #fdf6eb;
+  --fg: #340f26;
+  --fg-dim: #6a3a54;
+  --fg-mute: #6a3a54;
+  --ink: #340f26;
+  --ink-dim: #6a3a54;
+  --ink-mute: #6a3a54;
+  --accent: #9e3b5c;
+  --second: #b85a1c;
+  --line: #e3c9c0;
+  --line-hi: #9e3b5c;
+  --border: #e3c9c0;
+}
+
+[data-world="concordia"] h1,
+[data-world="concordia"] h2,
+[data-world="concordia"] .cid-title {
+  font-family: var(--cid-font-display);
+  font-weight: var(--cid-display-weight);
+  font-style: var(--cid-display-style);
+  letter-spacing: var(--cid-display-tracking);
+  color: var(--cid-ink);
+}
+
+[data-world="concordia"] code,
+[data-world="concordia"] pre,
+[data-world="concordia"] .mono,
+[data-world="concordia"] .cid-mono {
+  font-family: var(--cid-font-mono);
+}
+
+[data-world="concordia"] a {
+  color: var(--cid-link);
+}
+
+[data-world="concordia"] a:focus-visible,
+[data-world="concordia"] button:focus-visible,
+[data-world="concordia"] input:focus-visible,
+[data-world="concordia"] select:focus-visible {
+  outline: 3px solid var(--cid-highlight);
+  outline-offset: 3px;
+}
+
+[data-world="concordia"] .cid-hero {
+  background: var(--cid-bg);
+  color: var(--cid-ink);
+  padding: clamp(24px, 3.8vw, 52px) clamp(16px, 3vw, 40px);
+  border-bottom: 1px solid var(--cid-border);
+}
+
+[data-world="concordia"] .cid-hero-in {
+  max-width: 1280px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.25fr);
+  gap: clamp(20px, 3.2vw, 48px);
+  align-items: start;
+}
+
+[data-world="concordia"] .cid-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  font-family: var(--cid-font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cid-ink-muted);
+}
+
+[data-world="concordia"] .cid-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cid-border-strong);
+  background: var(--cid-surface-alt);
+  color: var(--cid-ink);
+  font-weight: 700;
+}
+
+[data-world="concordia"] .cid-title {
+  margin: 0 0 14px;
+  font-size: clamp(30px, 4.2vw, 56px);
+  line-height: 1.04;
+}
+
+[data-world="concordia"] .cid-headline {
+  margin: 0 0 14px;
+  font-family: var(--cid-font-display);
+  font-size: clamp(19px, 2vw, 25px);
+  line-height: 1.28;
+  color: var(--cid-ink);
+}
+
+[data-world="concordia"] .cid-lead {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 18px;
+  max-width: 58ch;
+  font-size: 15.5px;
+  line-height: 1.58;
+  color: var(--cid-ink-muted);
+}
+
+[data-world="concordia"] .cid-lead p {
+  margin: 0;
+}
+
+[data-world="concordia"] .cid-turn {
+  margin: 0 0 18px;
+  padding: 12px 15px;
+  border-left: 3px solid var(--cid-accent);
+  background: var(--cid-surface);
+  color: var(--cid-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+[data-world="concordia"] .cid-stage-card {
+  background: var(--cid-surface);
+  border: 1px solid var(--cid-border);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+[data-world="concordia"] .cid-stage-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+[data-world="concordia"] .cid-stage-head h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+[data-world="concordia"] .cid-stage-help {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  line-height: 1.48;
+  color: var(--cid-ink-muted);
+}
+
+[data-world="concordia"] .cid-stage {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--cid-border);
+  user-select: none;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+
+[data-world="concordia"] .cid-stage.cid-drag {
+  cursor: ew-resize;
+}
+
+[data-world="concordia"] .cid-stage.cid-hold {
+  touch-action: none;
+}
+
+[data-world="concordia"] .cid-stage svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 3;
+}
+
+[data-world="concordia"] .cid-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+[data-world="concordia"] .cid-btn {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 15px;
+  border: 1.5px solid var(--cid-border-strong);
+  border-radius: 7px;
+  background: var(--cid-surface-alt);
+  color: var(--cid-ink);
+  font-family: var(--cid-font-body);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+[data-world="concordia"] .cid-btn:hover {
+  border-color: var(--cid-accent);
+  background: var(--cid-bg);
+}
+
+[data-world="concordia"] .cid-btn[aria-pressed="true"],
+[data-world="concordia"] .cid-btn.cid-btn-strong {
+  background: var(--cid-accent);
+  color: var(--cid-accent-ink);
+  border-color: var(--cid-accent);
+}
+
+[data-world="concordia"] .cid-btn-reset {
+  margin-left: auto;
+  border-style: dashed;
+  background: transparent;
+}
+
+[data-world="concordia"] .cid-slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--cid-ink);
+}
+
+[data-world="concordia"] .cid-slider input {
+  flex: 1;
+  min-width: 100px;
+  height: 44px;
+  accent-color: var(--cid-accent);
+  cursor: ew-resize;
+}
+
+[data-world="concordia"] .cid-slider output {
+  font-family: var(--cid-font-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--cid-link);
+  white-space: nowrap;
+}
+
+[data-world="concordia"] .cid-reply {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--cid-surface-alt);
+  border: 1px solid var(--cid-border);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--cid-ink);
+}
+
+[data-world="concordia"] .cid-disclosure {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--cid-ink-muted);
+}
+
+[data-world="concordia"] .cid-device-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--cid-border);
+}
+
+[data-world="concordia"] .cid-device-mark svg {
+  display: block;
+  width: 68px;
+  height: auto;
+}
+
+[data-world="concordia"] .cid-device-meta {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cid-ink-muted);
+}
+
+[data-world="concordia"] .cid-device-meta strong {
+  color: var(--cid-ink);
+}
+
+[data-world="concordia"] .cid-noscript {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px dashed var(--cid-border-strong);
+  border-radius: 8px;
+  background: var(--cid-surface-alt);
+  color: var(--cid-ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* Harmonize host site sections inside [data-world] without overriding .bp-sheet blueprints */
+[data-world="concordia"] .card,
+[data-world="concordia"] .panel,
+[data-world="concordia"] .box,
+[data-world="concordia"] pre {
+  background-color: var(--cid-surface);
+  border-color: var(--cid-border);
+  color: var(--cid-ink);
+}
+
+[data-world="concordia"] {
+  background-image:
+    radial-gradient(60% 45% at 50% 0%, rgba(245, 144, 170, 0.16), transparent 68%);
+}
+[data-world="concordia"] .cid-stage-card {
+  border: 1.5px solid var(--cid-border-strong);
+  border-radius: 14px;
+}
+
+@media (max-width: 960px) {
+  [data-world="concordia"] .cid-hero-in {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-world="concordia"] *,
+  [data-world="concordia"] *::before,
+  [data-world="concordia"] *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ── Concordia Host Site World Takeover (14 · The uneven choir) ── */
+.cid-has-world .rail {
+  background: #0b0e18;
+  border-bottom: 1px solid #262d3f;
+  color: #cbd2e2;
+}
+.cid-has-world .rail nav {
+  padding-block: 4px;
+  gap: 2px clamp(10px, 1.8vw, 20px);
+  align-items: center;
+}
+.cid-has-world .rail a {
+  min-height: 44px;
+  color: #c7cfe0;
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.cid-has-world .rail a:hover {
+  color: #ffffff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cid-has-world .rail a:first-child {
+  color: #ffffff;
+  font-weight: 700;
+}
+.cid-has-world .rail .engineering {
+  color: #8fe0ea;
+  font-weight: 650;
+}
+.cid-has-world .rail .cid-eco-toggle {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid #353f59;
+  background: #14192a;
+  color: #e9edf7;
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cid-has-world .rail .cid-eco-toggle:hover {
+  border-color: #eec572;
+  background: #1c233a;
+  color: #ffffff;
+}
+.cid-has-world .rail .cid-eco-toggle:focus-visible,
+.cid-has-world .rail a:focus-visible {
+  outline: 2px solid #eec572;
+  outline-offset: 2px;
+}
+
+.cid-world[data-world="concordia"] {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  color-scheme: dark;
+  --raised: #421531;
+  --layer: #521c3e;
+  --dim: #e5c3b5;
+  --opposite: #340f26;
+  --mint: #89e5b7;
+  --warm: #ff9771;
+  --cid-stage-glow: rgba(245, 144, 170, 0.16);
+  background-image:
+    radial-gradient(60% 45% at 50% 0%, var(--cid-stage-glow), transparent 68%);
+}
+:where(:root[data-theme="light"]) .cid-world[data-world="concordia"]:not([data-world-mode="native"]),
+.cid-world[data-world="concordia"][data-theme="light"]:not([data-world-mode="native"]),
+.cid-world[data-world="concordia"][data-world-mode="alt"] {
+  color-scheme: light;
+  --raised: #ffffff;
+  --layer: #f5e6d8;
+  --dim: #6a3a54;
+  --opposite: #ffffff;
+  --mint: #166a45;
+  --warm: #a64d14;
+  --cid-stage-glow: rgba(158, 59, 92, 0.08);
+}
+.cid-world[data-world="concordia"][data-world-mode="native"] {
+  color-scheme: dark;
+  --raised: #421531;
+  --layer: #521c3e;
+  --dim: #e5c3b5;
+  --opposite: #340f26;
+  --mint: #89e5b7;
+  --warm: #ff9771;
+  --cid-stage-glow: rgba(245, 144, 170, 0.16);
+}
+
+[data-world="concordia"] header {
+  background: var(--cid-surface);
+  border-bottom: 1.5px solid var(--cid-border);
+}
+[data-world="concordia"] .brand {
+  font-family: var(--cid-font-display);
+  font-style: italic;
+  font-size: 25px;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  color: var(--cid-ink);
+}
+[data-world="concordia"] .cid-brand-tag {
+  font-family: var(--cid-font-mono);
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--cid-border-strong);
+  background: var(--cid-surface-alt);
+  color: var(--cid-link);
+}
+[data-world="concordia"] .primary a {
+  color: var(--cid-ink-muted);
+}
+[data-world="concordia"] .primary a:is([aria-current], :hover) {
+  color: var(--cid-link);
+}
+[data-world="concordia"] .action,
+[data-world="concordia"] .small {
+  min-height: 44px;
+  border-radius: 10px;
+  background: var(--cid-accent);
+  color: var(--cid-accent-ink);
+}
+[data-world="concordia"] .action:hover,
+[data-world="concordia"] .small:hover {
+  color: var(--cid-accent-ink);
+}
+[data-world="concordia"] .plain {
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--cid-ink-muted);
+}
+[data-world="concordia"] .plain:hover {
+  color: var(--cid-link);
+}
+[data-world="concordia"] .cid-hero-in {
+  max-width: 1160px;
+}
+[data-world="concordia"] .cid-hero-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+[data-world="concordia"] .cid-study-wrap {
+  padding-top: clamp(28px, 4vw, 48px);
+}
+[data-world="concordia"] .view {
+  padding-top: 0;
+}
+[data-world="concordia"] #inspector,
+[data-world="concordia"] #guide {
+  padding-top: clamp(26px, 4vw, 48px);
+}
+[data-world="concordia"] .cid-section-title {
+  font-family: var(--cid-font-display);
+  font-style: italic;
+  font-size: clamp(28px, 3.8vw, 44px);
+  line-height: 1.08;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  color: var(--cid-ink);
+}
+[data-world="concordia"] .panel,
+[data-world="concordia"] .checks a,
+[data-world="concordia"] .artifact,
+[data-world="concordia"] .commands,
+[data-world="concordia"] .chapters-body article {
+  border-radius: 14px;
+  border-color: var(--cid-border);
+}
+[data-world="concordia"] .panel {
+  border: 1.5px solid var(--cid-border-strong);
+}
+[data-world="concordia"] .bar {
+  background: var(--cid-surface-alt);
+  border-bottom: 1px solid var(--cid-border);
+}
+[data-world="concordia"] .map {
+  background-color: var(--cid-bg);
+}
+[data-world="concordia"] .emblem,
+[data-world="concordia"] .checks a {
+  background: var(--cid-surface);
+}
+[data-world="concordia"] .hub,
+[data-world="concordia"] .checks a,
+[data-world="concordia"] .timeline a,
+[data-world="concordia"] .chapters a {
+  color: var(--cid-ink);
+}
+[data-world="concordia"] .eyebrow {
+  color: var(--cid-link);
+}
+[data-world="concordia"] .deck,
+[data-world="concordia"] .reading p,
+[data-world="concordia"] .notes p,
+[data-world="concordia"] .features p,
+[data-world="concordia"] .outcome,
+[data-world="concordia"] .foot,
+[data-world="concordia"] dt,
+[data-world="concordia"] .hint {
+  color: var(--cid-ink-muted);
+}
+[data-world="concordia"] .more,
+[data-world="concordia"] .notes a,
+[data-world="concordia"] .chapters-body a {
+  color: var(--cid-link);
+}
+[data-world="concordia"] .timeline a[aria-current],
+[data-world="concordia"] .timeline a:hover,
+[data-world="concordia"] .chapters a[aria-current],
+[data-world="concordia"] .chapters a:hover {
+  color: var(--cid-link);
+}
+.site[data-page="guide"] [data-world="concordia"] .brand {
+  font-size: 25px;
+}
+.site[data-page="guide"] [data-world="concordia"] .action {
+  border-radius: 10px;
+}
+[data-world="concordia"] #guide em {
+  color: var(--cid-link);
+}
+[data-world="concordia"] .chapters-body article {
+  background: var(--cid-surface);
+  border: 1px solid var(--cid-border);
+}
+[data-world="concordia"] footer {
+  border-top: 1px solid var(--cid-border);
+  color: var(--cid-ink-muted);
+}
+[data-world="concordia"] footer a {
+  color: var(--cid-ink-muted);
+}
+[data-world="concordia"] footer a:hover {
+  color: var(--cid-link);
+}
+[data-world="concordia"] .cid-footer-device {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+[data-world="concordia"] .cid-footer-device svg {
+  width: 44px;
+  height: auto;
+  display: block;
+}
+@media (max-width: 740px) {
+  .cid-has-world .rail nav {
+    justify-content: flex-start;
+  }
+  [data-world="concordia"] .cid-brand-tag {
+    display: none;
+  }
+}

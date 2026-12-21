@@ -1,27 +1,41 @@
 <p align="center">
-  <img src="site/logo.svg" width="72" height="72" alt="Concordia" />
+  <img src="assets/logo.svg" width="72" height="72" alt="Concordia" />
 </p>
 
 <h1 align="center">Concordia</h1>
 
 <p align="center">
-  <strong>Combine results without moving the rows.</strong><br />
-  Each lab signs only a count and a sum. Concordia verifies every summary against pinned keys and computes the exact count-weighted mean.
+  <em>con·cor·di·a</em> (Lat. “harmony”) — <strong>Three labs: 200, 80, 50 ms. Weighted across 50 observations: 74 ms.</strong><br />
+  Signed federated aggregation without moving raw rows.
 </p>
 
 <p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/stack-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/stack-light.svg" />
+    <img src="assets/stack-dark.svg" width="840" height="176" alt="Concordia dark header plate: The uneven choir — luminous coral, gold, and rose harmonic string bundles on aubergine" />
+  </picture>
+</p>
+
+> **Three labs report 200, 80, and 50 milliseconds. What’s the average?** 110 milliseconds, if you’re averaging the labs. Now count the observations — five, fifteen, and thirty. Across all fifty measurements, the answer is **74 milliseconds**.
+>
+> Concordia checks each lab’s signed count and sum against separately pinned keys while the original rows stay where they were measured.
+
+<p align="center">
+  <a href="https://catena.fyi/concordia/">Website</a> ·
   <a href="site/agents.md">Agent Brief</a> ·
   <a href="#quickstart--working-commands">Quickstart</a> ·
   <a href="#aggregate-disclosure-limits--privacy-boundaries">Privacy Boundaries</a> ·
-  <a href="https://catena.fyi/concordia/">Tier 0 · Catena collection</a>
+  <a href="https://catena.fyi/#collection">Tier 0 · Catena collection</a>
 </p>
 
 <p align="center">
-  <a href="https://catena.fyi/">Catena</a> ·
+  <a href="https://catena.fyi/">Catena 1.0</a> ·
   <a href="https://comlink.fyi/">Comlink</a> ·
   <a href="https://nexum.fyi/">Nexum</a> ·
   <a href="https://fari.fyi/">Fari</a> ·
   <a href="https://nectere.fyi/">Nectere</a> ·
+  <a href="https://catena.fyi/atlas.html">Atlas</a> ·
   <a href="https://catena.fyi/engineering.html">Engineering</a>
 </p>
 
@@ -163,7 +177,7 @@ Keeping raw CSV rows local reduces accidental bulk data exposure, but exact aggr
 2. **Small-cohort and collusion reconstruction:** `min_samples_per_lab` prevents trivial $n=1$ releases, but if $n-1$ records in a lab cohort are known or collude, the remaining individual's exact value is immediately recoverable.
 3. **Outlier dominance:** Because values are unbounded (no clipping), a single extreme outlier dominates `sum_scaled` and can be inferred from the lab or federated mean.
 4. **Composition across queries:** Repeated exact queries over overlapping populations accumulate leakage over time.
-5. **Input honesty boundary:** Ed25519 signatures prove *authenticity* and *integrity* of the summary emitted by a lab's signing key; they do not prove that a malicious lab computed its summary honestly from unmanipulated local rows (which would require trusted execution environments or zero-knowledge proofs).
+5. **Input honesty boundary:** Ed25519 signatures prove *authenticity* and *integrity* of the summary emitted by a lab's signing key; they do not prove that a malicious lab computed its summary honestly from unmanipulated local rows (which would require trusted execution environments or cryptographic execution proofs).
 
 Do not use this milestone as a standalone privacy defense for sensitive human-subjects data without institutional governance and additional disclosure-avoidance controls.
 
