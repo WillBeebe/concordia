@@ -1,0 +1,1156 @@
+fari 5
+
+export application faricodec
+
+profile
+    name "concordia_codec"
+    max_loop_steps 8388608
+    max_alloc_bytes 33554432
+    max_call_depth 24
+end
+
+export record CodecOutcome
+    ok: Bool
+    err_kind: Utf8<0, 64>
+    message: Utf8<0, 512>
+end
+
+export record StudyDecodeOutcome
+    ok: Bool
+    err_kind: Utf8<0, 64>
+    message: Utf8<0, 512>
+    schema: Utf8<0, 128>
+    study_id: Utf8<0, 512>
+    title: Utf8<0, 2048>
+    metric_name: Utf8<0, 512>
+    value_column: Utf8<0, 512>
+    decimal_places: Int64
+    unit: Utf8<0, 256>
+    min_samples_per_lab: Int64
+    min_labs: Int64
+end
+
+export record SummaryDecodeOutcome
+    ok: Bool
+    err_kind: Utf8<0, 64>
+    message: Utf8<0, 512>
+    schema: Utf8<0, 128>
+    study_id: Utf8<0, 512>
+    definition_digest: Utf8<0, 256>
+    lab_id: Utf8<0, 512>
+    count: Int64
+    sum_scaled: Int64
+    decimal_places: Int64
+    created_at: Utf8<0, 128>
+    key_id: Utf8<0, 256>
+    signature: Utf8<0, 512>
+end
+
+export record PinnedLabKeyRecord
+    lab_id: Utf8<0, 512>
+    key_id: Utf8<0, 256>
+    public_key_base64: Utf8<0, 512>
+end
+
+export record KeyringDecodeOutcome
+    ok: Bool
+    err_kind: Utf8<0, 64>
+    message: Utf8<0, 512>
+    schema: Utf8<0, 128>
+    labs: Seq<PinnedLabKeyRecord, 0, 1024>
+end
+
+export record PrivateKeyDecodeOutcome
+    ok: Bool
+    err_kind: Utf8<0, 64>
+    message: Utf8<0, 512>
+    schema: Utf8<0, 128>
+    lab_id: Utf8<0, 512>
+    key_id: Utf8<0, 256>
+    private_key_base64: Utf8<0, 512>
+    public_key_base64: Utf8<0, 512>
+end
+
+record JsonFrame
+    obj_id: UInt64
+    is_object: Bool
+    state: UInt8
+end
+
+pure fn min_i64() -> Int64
+    -9223372036854775807i64 - 1i64
+end
+
+pure fn max_u64() -> UInt64
+    18446744073709551615u64
+end
+
+pure fn codec_ok() -> CodecOutcome
+    CodecOutcome { ok: true, err_kind: "", message: "" }
+end
+
+pure fn codec_err(kind: Utf8<0, 64>, msg: Utf8<0, 512>) -> CodecOutcome
+    CodecOutcome { ok: false, err_kind: kind, message: msg }
+end
+
+pure fn cat512(a: Utf8<0, 512>, b: Utf8<0, 512>) -> Utf8<0, 512>
+    let r: Result<Utf8<0, 512>, Unit> = a.concat(b)
+    match r Ok(v) -> v Err(_) -> a end
+end
+
+pure fn cat4k(a: Utf8<0, 4096>, b: Utf8<0, 4096>) -> Utf8<0, 4096>
+    let r: Result<Utf8<0, 4096>, Unit> = a.concat(b)
+    match r Ok(v) -> v Err(_) -> a end
+end
+
+pure fn cat4m(a: Utf8<0, 4194304>, b: Utf8<0, 4194304>) -> Utf8<0, 4194304>
+    let r: Result<Utf8<0, 4194304>, Unit> = a.concat(b)
+    match r Ok(v) -> v Err(_) -> a end
+end
+
+pure fn slice4m(s: Utf8<0, 4194304>, a: UInt64, b: UInt64) -> Utf8<0, 4194304>
+    let r: Result<Utf8<0, 4194304>, Unit> = s.byte_slice(a, b)
+    match r Ok(v) -> v Err(_) -> "" end
+end
+
+pure fn slice4k(s: Utf8<0, 4096>, a: UInt64, b: UInt64) -> Utf8<0, 4096>
+    let r: Result<Utf8<0, 4096>, Unit> = s.byte_slice(a, b)
+    match r Ok(v) -> v Err(_) -> "" end
+end
+
+pure fn clip4k(s: Utf8<0, 4194304>, max_n: UInt64) -> Utf8<0, 4096>
+    let n: UInt64 = if s.byte_len() < max_n then s.byte_len() else max_n end
+    let r: Result<Utf8<0, 4096>, Unit> = s.byte_slice(0u64, n)
+    match r Ok(v) -> v Err(_) -> "" end
+end
+
+pure fn clip2k(s: Utf8<0, 4194304>) -> Utf8<0, 2048>
+    let n: UInt64 = if s.byte_len() < 2048u64 then s.byte_len() else 2048u64 end
+    let r: Result<Utf8<0, 2048>, Unit> = s.byte_slice(0u64, n)
+    match r Ok(v) -> v Err(_) -> "" end
+end
+
+pure fn clip512(s: Utf8<0, 4194304>) -> Utf8<0, 512>
+    let n: UInt64 = if s.byte_len() < 512u64 then s.byte_len() else 512u64 end
+    let r: Result<Utf8<0, 512>, Unit> = s.byte_slice(0u64, n)
+    match r Ok(v) -> v Err(_) -> "" end
+end
+
+pure fn clip256(s: Utf8<0, 4194304>) -> Utf8<0, 256>
+    let n: UInt64 = if s.byte_len() < 256u64 then s.byte_len() else 256u64 end
+    let r: Result<Utf8<0, 256>, Unit> = s.byte_slice(0u64, n)
+    match r Ok(v) -> v Err(_) -> "" end
+end
+
+pure fn clip128(s: Utf8<0, 4194304>) -> Utf8<0, 128>
+    let n: UInt64 = if s.byte_len() < 128u64 then s.byte_len() else 128u64 end
+    let r: Result<Utf8<0, 128>, Unit> = s.byte_slice(0u64, n)
+    match r Ok(v) -> v Err(_) -> "" end
+end
+
+pure fn clip4k_to_256(s: Utf8<0, 4096>) -> Utf8<0, 256>
+    let n: UInt64 = if s.byte_len() < 256u64 then s.byte_len() else 256u64 end
+    let r: Result<Utf8<0, 256>, Unit> = s.byte_slice(0u64, n)
+    match r Ok(v) -> v Err(_) -> "" end
+end
+
+pure fn clip128_same(s: Utf8<0, 128>) -> Utf8<0, 128>
+    s
+end
+
+pure fn is_json_ws(b: UInt8) -> Bool
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
+end
+
+pure fn is_digit(b: UInt8) -> Bool
+    b >= 48u8 && b <= 57u8
+end
+
+pure fn skip_ws(s: Utf8<0, 4194304>, start: UInt64, limit: UInt64) -> UInt64
+    repeat max_iters 4194305 with p: UInt64 = start
+        if p >= limit then break p end
+        if !is_json_ws(s.byte_at(p).unwrap_or(0u8)) then break p end
+        continue(p + 1u64)
+    end
+end
+
+pure fn dec_digit(d: UInt64) -> Utf8<1, 1>
+    match d
+        0u64 -> "0"
+        1u64 -> "1"
+        2u64 -> "2"
+        3u64 -> "3"
+        4u64 -> "4"
+        5u64 -> "5"
+        6u64 -> "6"
+        7u64 -> "7"
+        8u64 -> "8"
+        _ -> "9"
+    end
+end
+
+pure fn u64_to_dec(v: UInt64) -> Utf8<0, 32>
+    if v == 0u64 then
+        "0"
+    else
+        repeat max_iters 24 with cur: UInt64 = v, acc: Utf8<0, 32> = ""
+            if cur == 0u64 then break acc end
+            let ch: Utf8<1, 1> = dec_digit(cur % 10u64)
+            let r: Result<Utf8<0, 32>, Unit> = ch.concat(acc)
+            let nxt: Utf8<0, 32> = match r Ok(x) -> x Err(_) -> acc end
+            continue(cur / 10u64, nxt)
+        end
+    end
+end
+
+pure fn nibble_hex(v: UInt64) -> Utf8<1, 1>
+    match v
+        0u64 -> "0"
+        1u64 -> "1"
+        2u64 -> "2"
+        3u64 -> "3"
+        4u64 -> "4"
+        5u64 -> "5"
+        6u64 -> "6"
+        7u64 -> "7"
+        8u64 -> "8"
+        9u64 -> "9"
+        10u64 -> "a"
+        11u64 -> "b"
+        12u64 -> "c"
+        13u64 -> "d"
+        14u64 -> "e"
+        _ -> "f"
+    end
+end
+
+pure fn byte_hex_lower(b: UInt64) -> Utf8<2, 2>
+    let hi: Utf8<1, 1> = nibble_hex((b / 16u64) % 16u64)
+    let lo: Utf8<1, 1> = nibble_hex(b % 16u64)
+    let r: Result<Utf8<2, 2>, Unit> = hi.concat(lo)
+    match r Ok(v) -> v Err(_) -> "00" end
+end
+
+pure fn hex_val(b: UInt8) -> Int64
+    if b >= 48u8 && b <= 57u8 then
+        ((b - 48u8) as Int64)
+    else
+        if b >= 97u8 && b <= 102u8 then
+            ((b - 87u8) as Int64)
+        else
+            if b >= 65u8 && b <= 70u8 then ((b - 55u8) as Int64) else -1i64 end
+        end
+    end
+end
+
+pure fn read_hex4(s: Utf8<0, 4194304>, pos: UInt64, limit: UInt64) -> (Bool, UInt64)
+    if pos + 4u64 > limit then
+        (false, 0u64)
+    else
+        let h0: Int64 = hex_val(s.byte_at(pos).unwrap_or(0u8))
+        let h1: Int64 = hex_val(s.byte_at(pos + 1u64).unwrap_or(0u8))
+        let h2: Int64 = hex_val(s.byte_at(pos + 2u64).unwrap_or(0u8))
+        let h3: Int64 = hex_val(s.byte_at(pos + 3u64).unwrap_or(0u8))
+        if h0 < 0i64 || h1 < 0i64 || h2 < 0i64 || h3 < 0i64 then
+            (false, 0u64)
+        else
+            (true, ((h0 as UInt64) * 4096u64) + ((h1 as UInt64) * 256u64) + ((h2 as UInt64) * 16u64) + (h3 as UInt64))
+        end
+    end
+end
+
+pure fn encode_cp_utf8(cp: UInt64) -> Utf8<0, 4>
+    let h: Utf8<0, 8> = if cp <= 127u64 then
+        let r: Result<Utf8<0, 8>, Unit> = byte_hex_lower(cp).concat("")
+        match r Ok(v) -> v Err(_) -> "00" end
+    else
+        if cp <= 2047u64 then
+            let r: Result<Utf8<0, 8>, Unit> = byte_hex_lower(192u64 + (cp / 64u64)).concat(byte_hex_lower(128u64 + (cp % 64u64)))
+            match r Ok(v) -> v Err(_) -> "efbfbd" end
+        else
+            if cp <= 65535u64 then
+                let b0: Utf8<2, 2> = byte_hex_lower(224u64 + (cp / 4096u64))
+                let b1: Utf8<2, 2> = byte_hex_lower(128u64 + ((cp / 64u64) % 64u64))
+                let b2: Utf8<2, 2> = byte_hex_lower(128u64 + (cp % 64u64))
+                let r1: Result<Utf8<0, 8>, Unit> = b0.concat(b1)
+                let s1: Utf8<0, 8> = match r1 Ok(v) -> v Err(_) -> "efbf" end
+                let r2: Result<Utf8<0, 8>, Unit> = s1.concat(b2)
+                match r2 Ok(v) -> v Err(_) -> "efbfbd" end
+            else
+                let b0: Utf8<2, 2> = byte_hex_lower(240u64 + (cp / 262144u64))
+                let b1: Utf8<2, 2> = byte_hex_lower(128u64 + ((cp / 4096u64) % 64u64))
+                let b2: Utf8<2, 2> = byte_hex_lower(128u64 + ((cp / 64u64) % 64u64))
+                let b3: Utf8<2, 2> = byte_hex_lower(128u64 + (cp % 64u64))
+                let r1: Result<Utf8<0, 8>, Unit> = b0.concat(b1)
+                let s1: Utf8<0, 8> = match r1 Ok(v) -> v Err(_) -> "" end
+                let r2: Result<Utf8<0, 8>, Unit> = s1.concat(b2)
+                let s2: Utf8<0, 8> = match r2 Ok(v) -> v Err(_) -> "" end
+                let r3: Result<Utf8<0, 8>, Unit> = s2.concat(b3)
+                match r3 Ok(v) -> v Err(_) -> "efbfbd" end
+            end
+        end
+    end
+    match hex_decode(h)
+        Err(_) -> ""
+        Ok(bs) -> match from_bytes(bs) Ok(str) -> str Err(_) -> "" end
+    end
+end
+
+pure fn parse_escape(s: Utf8<0, 4194304>, esc_pos: UInt64, limit: UInt64, acc: Utf8<0, 4194304>) -> (Bool, UInt64, Utf8<0, 4194304>, Utf8<0, 512>)
+    if esc_pos >= limit then
+        (false, esc_pos, "", "unterminated JSON string escape")
+    else
+        let esc: UInt8 = s.byte_at(esc_pos).unwrap_or(0u8)
+        match esc
+            34u8 -> (true, esc_pos + 1u64, cat4m(acc, "\""), "")
+            92u8 -> (true, esc_pos + 1u64, cat4m(acc, "\\"), "")
+            47u8 -> (true, esc_pos + 1u64, cat4m(acc, "/"), "")
+            98u8 -> (true, esc_pos + 1u64, cat4m(acc, encode_cp_utf8(8u64)), "")
+            102u8 -> (true, esc_pos + 1u64, cat4m(acc, encode_cp_utf8(12u64)), "")
+            110u8 -> (true, esc_pos + 1u64, cat4m(acc, "\n"), "")
+            114u8 -> (true, esc_pos + 1u64, cat4m(acc, "\r"), "")
+            116u8 -> (true, esc_pos + 1u64, cat4m(acc, "\t"), "")
+            117u8 -> do
+                let hx1: (Bool, UInt64) = read_hex4(s, esc_pos + 1u64, limit)
+                if !hx1.0 then
+                    (false, esc_pos + 1u64, "", "invalid \\uXXXX escape in JSON string")
+                else
+                    let u1: UInt64 = hx1.1
+                    let after1: UInt64 = esc_pos + 5u64
+                    if u1 >= 55296u64 && u1 <= 56319u64 && after1 + 6u64 <= limit && s.byte_at(after1).unwrap_or(0u8) == 92u8 && s.byte_at(after1 + 1u64).unwrap_or(0u8) == 117u8 then
+                        let hx2: (Bool, UInt64) = read_hex4(s, after1 + 2u64, limit)
+                        if hx2.0 && hx2.1 >= 56320u64 && hx2.1 <= 57343u64 then
+                            let cp: UInt64 = 65536u64 + ((u1 - 55296u64) * 1024u64) + (hx2.1 - 56320u64)
+                            (true, after1 + 6u64, cat4m(acc, encode_cp_utf8(cp)), "")
+                        else
+                            (true, after1, cat4m(acc, encode_cp_utf8(65533u64)), "")
+                        end
+                    else
+                        let cp: UInt64 = if u1 >= 55296u64 && u1 <= 57343u64 then 65533u64 else u1 end
+                        (true, after1, cat4m(acc, encode_cp_utf8(cp)), "")
+                    end
+                end
+            end
+            _ -> (false, esc_pos + 1u64, "", "invalid character in JSON string escape")
+        end
+    end
+end
+
+pure fn parse_json_str(s: Utf8<0, 4194304>, open_pos: UInt64, limit: UInt64) -> (Bool, UInt64, Utf8<0, 4194304>, Utf8<0, 512>)
+    if open_pos >= limit || s.byte_at(open_pos).unwrap_or(0u8) != 34u8 then
+        (false, open_pos, "", "expected JSON string")
+    else
+        let p0: UInt64 = open_pos + 1u64
+        let fast: (Bool, UInt64, Utf8<0, 512>) = repeat max_iters 4194305 with p: UInt64 = p0
+            if p >= limit then break (false, p, "unterminated JSON string") end
+            let b: UInt8 = s.byte_at(p).unwrap_or(0u8)
+            if b == 34u8 || b == 92u8 then break (true, p, "") end
+            if b < 32u8 then break (false, p, "unescaped control byte in JSON string") end
+            continue(p + 1u64)
+        end
+        if !fast.0 then
+            (false, fast.1, "", fast.2)
+        else
+            let stop_p: UInt64 = fast.1
+            if s.byte_at(stop_p).unwrap_or(0u8) == 34u8 then
+                (true, stop_p + 1u64, slice4m(s, p0, stop_p), "")
+            else
+                let pre: Utf8<0, 4194304> = slice4m(s, p0, stop_p)
+                let e0: (Bool, UInt64, Utf8<0, 4194304>, Utf8<0, 512>) = parse_escape(s, stop_p + 1u64, limit, pre)
+                if !e0.0 then
+                    e0
+                else
+                    repeat max_iters 4194305 with p: UInt64 = e0.1, seg_start: UInt64 = e0.1, acc: Utf8<0, 4194304> = e0.2
+                        if p >= limit then break (false, p, "", "unterminated JSON string") end
+                        let b: UInt8 = s.byte_at(p).unwrap_or(0u8)
+                        if b == 34u8 then
+                            let tail: Utf8<0, 4194304> = slice4m(s, seg_start, p)
+                            break (true, p + 1u64, cat4m(acc, tail), "")
+                        end
+                        if b < 32u8 then break (false, p, "", "unescaped control byte in JSON string") end
+                        let stp: (Bool, UInt64, UInt64, Utf8<0, 4194304>, Utf8<0, 512>) = if b == 92u8 then
+                            let chunk: Utf8<0, 4194304> = slice4m(s, seg_start, p)
+                            let er: (Bool, UInt64, Utf8<0, 4194304>, Utf8<0, 512>) = parse_escape(s, p + 1u64, limit, cat4m(acc, chunk))
+                            (er.0, er.1, er.1, er.2, er.3)
+                        else
+                            (true, p + 1u64, seg_start, acc, "")
+                        end
+                        if !stp.0 then break (false, stp.1, "", stp.4) end
+                        continue(stp.1, stp.2, stp.3)
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn parse_json_num_syntax(s: Utf8<0, 4194304>, start: UInt64, limit: UInt64) -> (Bool, UInt64, Utf8<0, 512>)
+    let p0: UInt64 = if start < limit && s.byte_at(start).unwrap_or(0u8) == 45u8 then start + 1u64 else start end
+    if p0 >= limit || !is_digit(s.byte_at(p0).unwrap_or(0u8)) then
+        (false, p0, "invalid JSON number")
+    else
+        let p_int: (Bool, UInt64) = if s.byte_at(p0).unwrap_or(0u8) == 48u8 then
+            let nxt: UInt64 = p0 + 1u64
+            if nxt < limit && is_digit(s.byte_at(nxt).unwrap_or(0u8)) then (false, nxt) else (true, nxt) end
+        else
+            repeat max_iters 4097 with p: UInt64 = p0
+                if p >= limit || !is_digit(s.byte_at(p).unwrap_or(0u8)) then break (true, p) end
+                continue(p + 1u64)
+            end
+        end
+        if !p_int.0 then
+            (false, p_int.1, "leading zero in JSON number")
+        else
+            let pe: UInt64 = p_int.1
+            let p_frac: (Bool, UInt64) = if pe < limit && s.byte_at(pe).unwrap_or(0u8) == 46u8 then
+                let f0: UInt64 = pe + 1u64
+                let f1: UInt64 = repeat max_iters 4097 with p: UInt64 = f0
+                    if p >= limit || !is_digit(s.byte_at(p).unwrap_or(0u8)) then break p end
+                    continue(p + 1u64)
+                end
+                if f1 == f0 then (false, f1) else (true, f1) end
+            else
+                (true, pe)
+            end
+            if !p_frac.0 then
+                (false, p_frac.1, "missing digits after '.' in JSON number")
+            else
+                let px: UInt64 = p_frac.1
+                let b_exp: UInt8 = if px < limit then s.byte_at(px).unwrap_or(0u8) else 0u8 end
+                if b_exp == 101u8 || b_exp == 69u8 then
+                    let e0: UInt64 = px + 1u64
+                    let e1: UInt64 = if e0 < limit && (s.byte_at(e0).unwrap_or(0u8) == 43u8 || s.byte_at(e0).unwrap_or(0u8) == 45u8) then e0 + 1u64 else e0 end
+                    let e2: UInt64 = repeat max_iters 1025 with p: UInt64 = e1
+                        if p >= limit || !is_digit(s.byte_at(p).unwrap_or(0u8)) then break p end
+                        continue(p + 1u64)
+                    end
+                    if e2 == e1 then
+                        (false, e2, "missing exponent digits in JSON number")
+                    else
+                        (true, e2, "")
+                    end
+                else
+                    (true, px, "")
+                end
+            end
+        end
+    end
+end
+
+pure fn parse_json_exact_i64(s: Utf8<0, 4194304>, start: UInt64, limit: UInt64) -> (Bool, UInt64, Int64, Utf8<0, 512>)
+    let neg: Bool = start < limit && s.byte_at(start).unwrap_or(0u8) == 45u8
+    let p0: UInt64 = if neg then start + 1u64 else start end
+    let ns: (Bool, UInt64, Utf8<0, 512>) = parse_json_num_syntax(s, start, limit)
+    if !ns.0 then
+        (false, ns.1, 0i64, ns.2)
+    else
+        let end_p: UInt64 = ns.1
+        let lim_mag: UInt64 = if neg then 9223372036854775808u64 else 9223372036854775807u64 end
+        let acc: (Bool, UInt64) = repeat max_iters 64 with i: UInt64 = p0, mag: UInt64 = 0u64
+            if i >= end_p then break (true, mag) end
+            let b: UInt8 = s.byte_at(i).unwrap_or(0u8)
+            if !is_digit(b) then break (false, 0u64) end
+            let d: UInt64 = ((b - 48u8) as UInt64)
+            if mag > (lim_mag - d) / 10u64 then break (false, 0u64) end
+            continue(i + 1u64, mag * 10u64 + d)
+        end
+        if !acc.0 then
+            (false, end_p, 0i64, "JSON number is not a valid in-range int64")
+        else
+            let val: Int64 = if neg then
+                if acc.1 == 9223372036854775808u64 then min_i64() else -(acc.1 as Int64) end
+            else
+                (acc.1 as Int64)
+            end
+            (true, end_p, val, "")
+        end
+    end
+end
+
+pure fn match_literal(s: Utf8<0, 4194304>, pos: UInt64, limit: UInt64, lit: Utf8<0, 16>) -> Bool
+    let ln: UInt64 = lit.byte_len()
+    if pos + ln > limit then
+        false
+    else
+        repeat max_iters 16 with i: UInt64 = 0u64
+            if i >= ln then break true end
+            if s.byte_at(pos + i).unwrap_or(0u8) != lit.byte_at(i).unwrap_or(0u8) then break false end
+            continue(i + 1u64)
+        end
+    end
+end
+
+pure fn to_lower_ascii(s: Utf8<0, 4096>) -> (Utf8<0, 4096>, Bool)
+    let n: UInt64 = s.byte_len()
+    let has_upper: Bool = repeat max_iters 4097 with i: UInt64 = 0u64
+        if i >= n then break false end
+        let b: UInt8 = s.byte_at(i).unwrap_or(0u8)
+        if b >= 65u8 && b <= 90u8 then break true end
+        continue(i + 1u64)
+    end
+    if !has_upper then
+        (s, false)
+    else
+        let out: Utf8<0, 4096> = repeat max_iters 4097 with i: UInt64 = 0u64, acc: Utf8<0, 4096> = ""
+            if i >= n then break acc end
+            let b: UInt8 = s.byte_at(i).unwrap_or(0u8)
+            let lb: UInt64 = if b >= 65u8 && b <= 90u8 then ((b + 32u8) as UInt64) else (b as UInt64) end
+            continue(i + 1u64, cat4k(acc, encode_cp_utf8(lb)))
+        end
+        (out, true)
+    end
+end
+
+pure fn make_seen_key(obj_id: UInt64, key: Utf8<0, 4096>) -> Utf8<0, 4096>
+    cat4k(u64_to_dec(obj_id), cat4k(":", slice4k(key, 0u64, 4000u64)))
+end
+
+pure fn pop_frame(st: Seq<JsonFrame, 0, 72>) -> Seq<JsonFrame, 0, 72>
+    let n: UInt64 = st.len()
+    if n == 0u64 then
+        st
+    else
+        let r: Result<Seq<JsonFrame, 0, 72>, Unit> = st.slice(0u64, n - 1u64)
+        match r Ok(v) -> v Err(_) -> st end
+    end
+end
+
+pure fn push_frame(st: Seq<JsonFrame, 0, 72>, f: JsonFrame) -> (Bool, Seq<JsonFrame, 0, 72>)
+    let r: Result<Seq<JsonFrame, 0, 72>, Unit> = st.append(f)
+    match r
+        Ok(v) -> (true, v)
+        Err(_) -> (false, st)
+    end
+end
+
+pure fn set_top_state(st: Seq<JsonFrame, 0, 72>, new_state: UInt8) -> Seq<JsonFrame, 0, 72>
+    let n: UInt64 = st.len()
+    if n == 0u64 then
+        st
+    else
+        let top: JsonFrame = st.get(n - 1u64).unwrap_or(JsonFrame { obj_id: 0u64, is_object: false, state: 0u8 })
+        let base: Seq<JsonFrame, 0, 72> = pop_frame(st)
+        let r: (Bool, Seq<JsonFrame, 0, 72>) = push_frame(base, JsonFrame { ..top, state: new_state })
+        r.1
+    end
+end
+
+pure fn read_object_key_and_colon(
+    s: Utf8<0, 4194304>,
+    pos: UInt64,
+    limit: UInt64,
+    obj_id: UInt64,
+    require_lower: Bool,
+    case_insens: Bool,
+    seen: Set<Utf8<0, 4096>, 16384>
+) -> (Bool, UInt64, Set<Utf8<0, 4096>, 16384>, Utf8<0, 512>)
+    let ks: (Bool, UInt64, Utf8<0, 4194304>, Utf8<0, 512>) = parse_json_str(s, pos, limit)
+    if !ks.0 then
+        (false, ks.1, seen, ks.3)
+    else
+        let raw_k4k: Utf8<0, 4096> = clip4k(ks.2, 4096u64)
+        let lk: (Utf8<0, 4096>, Bool) = to_lower_ascii(raw_k4k)
+        let check_key: Utf8<0, 4096> = if case_insens then lk.0 else raw_k4k end
+        let tag: Utf8<0, 4096> = make_seen_key(obj_id, check_key)
+        if seen.has(tag) then
+            (false, ks.1, seen, cat512("duplicate or case-variant JSON key ", clip4k_to_256(raw_k4k)))
+        else
+            if require_lower && lk.1 then
+                (false, ks.1, seen, cat512("non-lowercase JSON key ", clip4k_to_256(raw_k4k)))
+            else
+                let sr_add: Result<Set<Utf8<0, 4096>, 16384>, Unit> = seen.add(tag)
+                let seen1: Set<Utf8<0, 4096>, 16384> = match sr_add Ok(v) -> v Err(_) -> seen end
+                let pc: UInt64 = skip_ws(s, ks.1, limit)
+                if pc >= limit || s.byte_at(pc).unwrap_or(0u8) != 58u8 then
+                    (false, pc, seen1, "expected ':' after JSON object key")
+                else
+                    (true, pc + 1u64, seen1, "")
+                end
+            end
+        end
+    end
+end
+
+record JsonWalkStep
+    done: Bool
+    out: CodecOutcome
+    pos: UInt64
+    need_val: Bool
+    st: Seq<JsonFrame, 0, 72>
+    seen: Set<Utf8<0, 4096>, 16384>
+    next_oid: UInt64
+end
+
+pure fn walk_stop(out: CodecOutcome, pos: UInt64, st: Seq<JsonFrame, 0, 72>, seen: Set<Utf8<0, 4096>, 16384>, next_oid: UInt64) -> JsonWalkStep
+    JsonWalkStep { done: true, out: out, pos: pos, need_val: false, st: st, seen: seen, next_oid: next_oid }
+end
+
+pure fn walk_cont(pos: UInt64, need_val: Bool, st: Seq<JsonFrame, 0, 72>, seen: Set<Utf8<0, 4096>, 16384>, next_oid: UInt64) -> JsonWalkStep
+    JsonWalkStep { done: false, out: codec_ok(), pos: pos, need_val: need_val, st: st, seen: seen, next_oid: next_oid }
+end
+
+pure fn step_strict_json(
+    raw: Utf8<0, 4194304>,
+    limit: UInt64,
+    reject_null: Bool,
+    require_lowercase_keys: Bool,
+    case_insensitive_dup: Bool,
+    max_depth: Int64,
+    pos: UInt64,
+    need_val: Bool,
+    st: Seq<JsonFrame, 0, 72>,
+    seen: Set<Utf8<0, 4096>, 16384>,
+    next_oid: UInt64
+) -> JsonWalkStep
+    let p: UInt64 = skip_ws(raw, pos, limit)
+    if need_val then
+        if st.len() > (max_depth as UInt64) then
+            walk_stop(codec_err("invalid_json", "JSON nesting depth exceeds maximum 64"), p, st, seen, next_oid)
+        else
+            if p >= limit then
+                walk_stop(codec_err("invalid_json", "unexpected end of JSON input"), p, st, seen, next_oid)
+            else
+                let b: UInt8 = raw.byte_at(p).unwrap_or(0u8)
+                if b == 123u8 then
+                    let pr: (Bool, Seq<JsonFrame, 0, 72>) = push_frame(st, JsonFrame { obj_id: next_oid, is_object: true, state: 0u8 })
+                    if !pr.0 then
+                        walk_stop(codec_err("invalid_json", "JSON nesting depth exceeds maximum 64"), p, st, seen, next_oid)
+                    else
+                        walk_cont(p + 1u64, false, pr.1, seen, next_oid + 1u64)
+                    end
+                else
+                    if b == 91u8 then
+                        let pr: (Bool, Seq<JsonFrame, 0, 72>) = push_frame(st, JsonFrame { obj_id: 0u64, is_object: false, state: 0u8 })
+                        if !pr.0 then
+                            walk_stop(codec_err("invalid_json", "JSON nesting depth exceeds maximum 64"), p, st, seen, next_oid)
+                        else
+                            walk_cont(p + 1u64, false, pr.1, seen, next_oid)
+                        end
+                    else
+                        if b == 34u8 then
+                            let sr: (Bool, UInt64, Utf8<0, 4194304>, Utf8<0, 512>) = parse_json_str(raw, p, limit)
+                            if !sr.0 then
+                                walk_stop(codec_err("invalid_json", sr.3), sr.1, st, seen, next_oid)
+                            else
+                                walk_cont(sr.1, false, st, seen, next_oid)
+                            end
+                        else
+                            if b == 45u8 || is_digit(b) then
+                                let nr: (Bool, UInt64, Utf8<0, 512>) = parse_json_num_syntax(raw, p, limit)
+                                if !nr.0 then
+                                    walk_stop(codec_err("invalid_json", nr.2), nr.1, st, seen, next_oid)
+                                else
+                                    walk_cont(nr.1, false, st, seen, next_oid)
+                                end
+                            else
+                                if b == 116u8 && match_literal(raw, p, limit, "true") then
+                                    walk_cont(p + 4u64, false, st, seen, next_oid)
+                                else
+                                    if b == 102u8 && match_literal(raw, p, limit, "false") then
+                                        walk_cont(p + 5u64, false, st, seen, next_oid)
+                                    else
+                                        if b == 110u8 && match_literal(raw, p, limit, "null") then
+                                            if reject_null then
+                                                walk_stop(codec_err("invalid_json", "JSON null values are not allowed"), p, st, seen, next_oid)
+                                            else
+                                                walk_cont(p + 4u64, false, st, seen, next_oid)
+                                            end
+                                        else
+                                            walk_stop(codec_err("invalid_json", "unexpected token in JSON value"), p, st, seen, next_oid)
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    else
+        if st.len() == 0u64 then
+            if p < limit then
+                walk_stop(codec_err("invalid_json", "unexpected trailing JSON content"), p, st, seen, next_oid)
+            else
+                walk_stop(codec_ok(), p, st, seen, next_oid)
+            end
+        else
+            if p >= limit then
+                walk_stop(codec_err("invalid_json", "unterminated JSON container"), p, st, seen, next_oid)
+            else
+                let top: JsonFrame = st.get(st.len() - 1u64).unwrap_or(JsonFrame { obj_id: 0u64, is_object: false, state: 0u8 })
+                let b: UInt8 = raw.byte_at(p).unwrap_or(0u8)
+                if top.is_object then
+                    if top.state == 0u8 then
+                        if b == 125u8 then
+                            walk_cont(p + 1u64, false, pop_frame(st), seen, next_oid)
+                        else
+                            let kr: (Bool, UInt64, Set<Utf8<0, 4096>, 16384>, Utf8<0, 512>) = read_object_key_and_colon(raw, p, limit, top.obj_id, require_lowercase_keys, case_insensitive_dup, seen)
+                            if !kr.0 then
+                                walk_stop(codec_err("invalid_json", kr.3), kr.1, st, seen, next_oid)
+                            else
+                                walk_cont(kr.1, true, set_top_state(st, 1u8), kr.2, next_oid)
+                            end
+                        end
+                    else
+                        if b == 125u8 then
+                            walk_cont(p + 1u64, false, pop_frame(st), seen, next_oid)
+                        else
+                            if b != 44u8 then
+                                walk_stop(codec_err("invalid_json", "expected ',' or '}' in JSON object"), p, st, seen, next_oid)
+                            else
+                                let pk: UInt64 = skip_ws(raw, p + 1u64, limit)
+                                let kr: (Bool, UInt64, Set<Utf8<0, 4096>, 16384>, Utf8<0, 512>) = read_object_key_and_colon(raw, pk, limit, top.obj_id, require_lowercase_keys, case_insensitive_dup, seen)
+                                if !kr.0 then
+                                    walk_stop(codec_err("invalid_json", kr.3), kr.1, st, seen, next_oid)
+                                else
+                                    walk_cont(kr.1, true, st, kr.2, next_oid)
+                                end
+                            end
+                        end
+                    end
+                else
+                    if top.state == 0u8 then
+                        if b == 93u8 then
+                            walk_cont(p + 1u64, false, pop_frame(st), seen, next_oid)
+                        else
+                            walk_cont(p, true, set_top_state(st, 1u8), seen, next_oid)
+                        end
+                    else
+                        if b == 93u8 then
+                            walk_cont(p + 1u64, false, pop_frame(st), seen, next_oid)
+                        else
+                            if b != 44u8 then
+                                walk_stop(codec_err("invalid_json", "expected ',' or ']' in JSON array"), p, st, seen, next_oid)
+                            else
+                                walk_cont(p + 1u64, true, st, seen, next_oid)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+export pure fn validate_strict_json(
+    raw: Utf8<0, 4194304>,
+    reject_null: Bool,
+    require_lowercase_keys: Bool,
+    case_insensitive_dup: Bool,
+    max_depth: Int64
+) -> CodecOutcome
+    let limit: UInt64 = raw.byte_len()
+    let p0: UInt64 = skip_ws(raw, 0u64, limit)
+    if p0 >= limit then
+        codec_err("invalid_json", "empty or whitespace-only JSON input")
+    else
+        let st0: Seq<JsonFrame, 0, 72> = [; cap 72]
+        let seen0: Set<Utf8<0, 4096>, 16384> = set_new<Utf8<0, 4096>, 16384>()
+        repeat max_iters 8388608 with pos: UInt64 = p0, need_val: Bool = true, st: Seq<JsonFrame, 0, 72> = st0, seen: Set<Utf8<0, 4096>, 16384> = seen0, next_oid: UInt64 = 1u64
+            let step: JsonWalkStep = step_strict_json(raw, limit, reject_null, require_lowercase_keys, case_insensitive_dup, max_depth, pos, need_val, st, seen, next_oid)
+            if step.done then break step.out end
+            continue(step.pos, step.need_val, step.st, step.seen, step.next_oid)
+        end
+    end
+end
+
+# Direct typed object field reader helper (assumes validate_strict_json already succeeded)
+pure fn next_obj_member(s: Utf8<0, 4194304>, pos: UInt64, limit: UInt64, first: Bool) -> (Bool, Bool, UInt64, Utf8<0, 128>, UInt64, Utf8<0, 512>)
+    let p: UInt64 = skip_ws(s, pos, limit)
+    if p >= limit then
+        (false, false, p, "", p, "unterminated JSON object")
+    else
+        let b: UInt8 = s.byte_at(p).unwrap_or(0u8)
+        if b == 125u8 then
+            (true, true, p + 1u64, "", p + 1u64, "")
+        else
+            let pk0: UInt64 = if first then
+                p
+            else
+                if b == 44u8 then skip_ws(s, p + 1u64, limit) else limit + 1u64 end
+            end
+            if pk0 >= limit then
+                (false, false, p, "", p, "expected ',' or '}' in JSON object")
+            else
+                let kr: (Bool, UInt64, Utf8<0, 4194304>, Utf8<0, 512>) = parse_json_str(s, pk0, limit)
+                if !kr.0 then
+                    (false, false, kr.1, "", kr.1, kr.3)
+                else
+                    let pc: UInt64 = skip_ws(s, kr.1, limit)
+                    if pc >= limit || s.byte_at(pc).unwrap_or(0u8) != 58u8 then
+                        (false, false, pc, "", pc, "expected ':' after key")
+                    else
+                        let pv: UInt64 = skip_ws(s, pc + 1u64, limit)
+                        (true, false, pv, clip128(kr.2), pv, "")
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn expect_obj_open(s: Utf8<0, 4194304>) -> (Bool, UInt64, UInt64, Utf8<0, 512>)
+    let limit: UInt64 = s.byte_len()
+    let p0: UInt64 = skip_ws(s, 0u64, limit)
+    if p0 >= limit || s.byte_at(p0).unwrap_or(0u8) != 123u8 then
+        (false, p0, limit, "expected JSON object")
+    else
+        (true, p0 + 1u64, limit, "")
+    end
+end
+
+pure fn study_decode_err(msg: Utf8<0, 512>) -> StudyDecodeOutcome
+    StudyDecodeOutcome {
+        ok: false, err_kind: "invalid_study", message: msg,
+        schema: "", study_id: "", title: "", metric_name: "", value_column: "",
+        decimal_places: 0i64, unit: "", min_samples_per_lab: 0i64, min_labs: 0i64
+    }
+end
+
+pure fn apply_study_str_field(st: StudyDecodeOutcome, req_mask: UInt64, k: Utf8<0, 128>, sv: Utf8<0, 4194304>) -> (UInt64, StudyDecodeOutcome)
+    if str_eq(k, "schema") then
+        (req_mask + 1u64, StudyDecodeOutcome { ..st, schema: clip128(sv) })
+    else
+        if str_eq(k, "study_id") then
+            (req_mask + 2u64, StudyDecodeOutcome { ..st, study_id: clip512(sv) })
+        else
+            if str_eq(k, "metric_name") then
+                (req_mask + 4u64, StudyDecodeOutcome { ..st, metric_name: clip512(sv) })
+            else
+                if str_eq(k, "value_column") then
+                    (req_mask + 8u64, StudyDecodeOutcome { ..st, value_column: clip512(sv) })
+                else
+                    if str_eq(k, "title") then
+                        (req_mask, StudyDecodeOutcome { ..st, title: clip2k(sv) })
+                    else
+                        (req_mask, StudyDecodeOutcome { ..st, unit: clip256(sv) })
+                    end
+                end
+            end
+        end
+    end
+end
+
+export pure fn decode_study_json(raw: Utf8<0, 4194304>) -> StudyDecodeOutcome
+    let vs: CodecOutcome = validate_strict_json(raw, true, true, true, 64i64)
+    if !vs.ok then
+        study_decode_err(vs.message)
+    else
+        let ob: (Bool, UInt64, UInt64, Utf8<0, 512>) = expect_obj_open(raw)
+        if !ob.0 then
+            study_decode_err(ob.3)
+        else
+            let init_s: StudyDecodeOutcome = StudyDecodeOutcome {
+                ok: true, err_kind: "", message: "",
+                schema: "", study_id: "", title: "", metric_name: "", value_column: "",
+                decimal_places: 0i64, unit: "", min_samples_per_lab: 0i64, min_labs: 0i64
+            }
+            repeat max_iters 64 with pos: UInt64 = ob.1, first: Bool = true, req_mask: UInt64 = 0u64, st: StudyDecodeOutcome = init_s
+                let m: (Bool, Bool, UInt64, Utf8<0, 128>, UInt64, Utf8<0, 512>) = next_obj_member(raw, pos, ob.2, first)
+                if !m.0 then break study_decode_err(m.5) end
+                if m.1 then
+                    if req_mask != 127u64 then
+                        break study_decode_err("missing required field (schema, study_id, metric_name, value_column, decimal_places, min_samples_per_lab, min_labs must all be present)")
+                    end
+                    break st
+                end
+                let k: Utf8<0, 128> = m.3
+                let vp: UInt64 = m.2
+                if str_eq(k, "schema") || str_eq(k, "study_id") || str_eq(k, "title") || str_eq(k, "metric_name") || str_eq(k, "value_column") || str_eq(k, "unit") then
+                    let sr: (Bool, UInt64, Utf8<0, 4194304>, Utf8<0, 512>) = parse_json_str(raw, vp, ob.2)
+                    if !sr.0 then break study_decode_err(sr.3) end
+                    let upd: (UInt64, StudyDecodeOutcome) = apply_study_str_field(st, req_mask, k, sr.2)
+                    continue(sr.1, false, upd.0, upd.1)
+                else
+                    if !str_eq(k, "decimal_places") && !str_eq(k, "min_samples_per_lab") && !str_eq(k, "min_labs") then
+                        break study_decode_err(cat512("json: unknown field ", clip128_same(k)))
+                    end
+                    let nr: (Bool, UInt64, Int64, Utf8<0, 512>) = parse_json_exact_i64(raw, vp, ob.2)
+                    if !nr.0 then break study_decode_err(nr.3) end
+                    if str_eq(k, "decimal_places") then
+                        continue(nr.1, false, req_mask + 16u64, StudyDecodeOutcome { ..st, decimal_places: nr.2 })
+                    else
+                        if str_eq(k, "min_samples_per_lab") then
+                            continue(nr.1, false, req_mask + 32u64, StudyDecodeOutcome { ..st, min_samples_per_lab: nr.2 })
+                        else
+                            continue(nr.1, false, req_mask + 64u64, StudyDecodeOutcome { ..st, min_labs: nr.2 })
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn summary_decode_err(msg: Utf8<0, 512>) -> SummaryDecodeOutcome
+    SummaryDecodeOutcome {
+        ok: false, err_kind: "invalid_summary", message: msg,
+        schema: "", study_id: "", definition_digest: "", lab_id: "",
+        count: 0i64, sum_scaled: 0i64, decimal_places: 0i64,
+        created_at: "", key_id: "", signature: ""
+    }
+end
+
+export pure fn decode_summary_json(raw: Utf8<0, 4194304>) -> SummaryDecodeOutcome
+    let vs: CodecOutcome = validate_strict_json(raw, true, true, true, 64i64)
+    if !vs.ok then
+        summary_decode_err(vs.message)
+    else
+        let ob: (Bool, UInt64, UInt64, Utf8<0, 512>) = expect_obj_open(raw)
+        if !ob.0 then
+            summary_decode_err(ob.3)
+        else
+            let init_s: SummaryDecodeOutcome = SummaryDecodeOutcome {
+                ok: true, err_kind: "", message: "",
+                schema: "", study_id: "", definition_digest: "", lab_id: "",
+                count: 0i64, sum_scaled: 0i64, decimal_places: 0i64,
+                created_at: "", key_id: "", signature: ""
+            }
+            repeat max_iters 64 with pos: UInt64 = ob.1, first: Bool = true, req_mask: UInt64 = 0u64, st: SummaryDecodeOutcome = init_s
+                let m: (Bool, Bool, UInt64, Utf8<0, 128>, UInt64, Utf8<0, 512>) = next_obj_member(raw, pos, ob.2, first)
+                if !m.0 then break summary_decode_err(m.5) end
+                if m.1 then
+                    if req_mask != 1023u64 then
+                        break summary_decode_err("missing required field (all summary fields including count, sum_scaled, and decimal_places must be present and non-null)")
+                    end
+                    break st
+                end
+                let k: Utf8<0, 128> = m.3
+                let vp: UInt64 = m.2
+                if str_eq(k, "schema") || str_eq(k, "study_id") || str_eq(k, "definition_digest") || str_eq(k, "lab_id") || str_eq(k, "created_at") || str_eq(k, "key_id") || str_eq(k, "signature") then
+                    let sr: (Bool, UInt64, Utf8<0, 4194304>, Utf8<0, 512>) = parse_json_str(raw, vp, ob.2)
+                    if !sr.0 then break summary_decode_err(sr.3) end
+                    let sv: Utf8<0, 4194304> = sr.2
+                    if str_eq(k, "schema") then
+                        continue(sr.1, false, req_mask + 1u64, SummaryDecodeOutcome { ..st, schema: clip128(sv) })
+                    else
+                        if str_eq(k, "study_id") then
+                            continue(sr.1, false, req_mask + 2u64, SummaryDecodeOutcome { ..st, study_id: clip512(sv) })
+                        else
+                            if str_eq(k, "definition_digest") then
+                                continue(sr.1, false, req_mask + 4u64, SummaryDecodeOutcome { ..st, definition_digest: clip256(sv) })
+                            else
+                                if str_eq(k, "lab_id") then
+                                    continue(sr.1, false, req_mask + 8u64, SummaryDecodeOutcome { ..st, lab_id: clip512(sv) })
+                                else
+                                    if str_eq(k, "created_at") then
+                                        continue(sr.1, false, req_mask + 16u64, SummaryDecodeOutcome { ..st, created_at: clip128(sv) })
+                                    else
+                                        if str_eq(k, "key_id") then
+                                            continue(sr.1, false, req_mask + 32u64, SummaryDecodeOutcome { ..st, key_id: clip256(sv) })
+                                        else
+                                            continue(sr.1, false, req_mask + 64u64, SummaryDecodeOutcome { ..st, signature: clip512(sv) })
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                else
+                    if !str_eq(k, "count") && !str_eq(k, "sum_scaled") && !str_eq(k, "decimal_places") then
+                        break summary_decode_err(cat512("json: unknown field ", clip128_same(k)))
+                    end
+                    let nr: (Bool, UInt64, Int64, Utf8<0, 512>) = parse_json_exact_i64(raw, vp, ob.2)
+                    if !nr.0 then break summary_decode_err(nr.3) end
+                    if str_eq(k, "count") then
+                        continue(nr.1, false, req_mask + 128u64, SummaryDecodeOutcome { ..st, count: nr.2 })
+                    else
+                        if str_eq(k, "sum_scaled") then
+                            continue(nr.1, false, req_mask + 256u64, SummaryDecodeOutcome { ..st, sum_scaled: nr.2 })
+                        else
+                            continue(nr.1, false, req_mask + 512u64, SummaryDecodeOutcome { ..st, decimal_places: nr.2 })
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn pk_decode_err(msg: Utf8<0, 512>) -> PrivateKeyDecodeOutcome
+    PrivateKeyDecodeOutcome {
+        ok: false, err_kind: "invalid_key", message: msg,
+        schema: "", lab_id: "", key_id: "", private_key_base64: "", public_key_base64: ""
+    }
+end
+
+export pure fn decode_private_key_json(raw: Utf8<0, 4194304>) -> PrivateKeyDecodeOutcome
+    let vs: CodecOutcome = validate_strict_json(raw, true, true, true, 64i64)
+    if !vs.ok then
+        pk_decode_err(vs.message)
+    else
+        let ob: (Bool, UInt64, UInt64, Utf8<0, 512>) = expect_obj_open(raw)
+        if !ob.0 then
+            pk_decode_err(ob.3)
+        else
+            let init_s: PrivateKeyDecodeOutcome = PrivateKeyDecodeOutcome {
+                ok: true, err_kind: "", message: "",
+                schema: "", lab_id: "", key_id: "", private_key_base64: "", public_key_base64: ""
+            }
+            repeat max_iters 32 with pos: UInt64 = ob.1, first: Bool = true, st: PrivateKeyDecodeOutcome = init_s
+                let m: (Bool, Bool, UInt64, Utf8<0, 128>, UInt64, Utf8<0, 512>) = next_obj_member(raw, pos, ob.2, first)
+                if !m.0 then break pk_decode_err(m.5) end
+                if m.1 then break st end
+                let k: Utf8<0, 128> = m.3
+                let vp: UInt64 = m.2
+                if !str_eq(k, "schema") && !str_eq(k, "lab_id") && !str_eq(k, "key_id") && !str_eq(k, "private_key_base64") && !str_eq(k, "public_key_base64") then
+                    break pk_decode_err(cat512("json: unknown field ", clip128_same(k)))
+                end
+                let sr: (Bool, UInt64, Utf8<0, 4194304>, Utf8<0, 512>) = parse_json_str(raw, vp, ob.2)
+                if !sr.0 then break pk_decode_err(sr.3) end
+                let sv: Utf8<0, 4194304> = sr.2
+                if str_eq(k, "schema") then
+                    continue(sr.1, false, PrivateKeyDecodeOutcome { ..st, schema: clip128(sv) })
+                else
+                    if str_eq(k, "lab_id") then
+                        continue(sr.1, false, PrivateKeyDecodeOutcome { ..st, lab_id: clip512(sv) })
+                    else
+                        if str_eq(k, "key_id") then
+                            continue(sr.1, false, PrivateKeyDecodeOutcome { ..st, key_id: clip256(sv) })
+                        else
+                            if str_eq(k, "private_key_base64") then
+                                continue(sr.1, false, PrivateKeyDecodeOutcome { ..st, private_key_base64: clip512(sv) })
+                            else
+                                continue(sr.1, false, PrivateKeyDecodeOutcome { ..st, public_key_base64: clip512(sv) })
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn kr_decode_err(msg: Utf8<0, 512>) -> KeyringDecodeOutcome
+    KeyringDecodeOutcome { ok: false, err_kind: "invalid_keyring", message: msg, schema: "", labs: [; cap 1024] }
+end
+
+pure fn decode_keyring_entry(s: Utf8<0, 4194304>, start_pos: UInt64, limit: UInt64) -> (Bool, UInt64, PinnedLabKeyRecord, Utf8<0, 512>)
+    let p0: UInt64 = skip_ws(s, start_pos, limit)
+    if p0 >= limit || s.byte_at(p0).unwrap_or(0u8) != 123u8 then
+        (false, p0, PinnedLabKeyRecord { lab_id: "", key_id: "", public_key_base64: "" }, "expected JSON object in keyring labs array")
+    else
+        let init_e: PinnedLabKeyRecord = PinnedLabKeyRecord { lab_id: "", key_id: "", public_key_base64: "" }
+        repeat max_iters 16 with pos: UInt64 = p0 + 1u64, first: Bool = true, rec: PinnedLabKeyRecord = init_e
+            let m: (Bool, Bool, UInt64, Utf8<0, 128>, UInt64, Utf8<0, 512>) = next_obj_member(s, pos, limit, first)
+            if !m.0 then break (false, m.2, rec, m.5) end
+            if m.1 then break (true, m.2, rec, "") end
+            let k: Utf8<0, 128> = m.3
+            let vp: UInt64 = m.2
+            if !str_eq(k, "lab_id") && !str_eq(k, "key_id") && !str_eq(k, "public_key_base64") then
+                break (false, vp, rec, cat512("json: unknown field ", clip128_same(k)))
+            end
+            let sr: (Bool, UInt64, Utf8<0, 4194304>, Utf8<0, 512>) = parse_json_str(s, vp, limit)
+            if !sr.0 then break (false, sr.1, rec, sr.3) end
+            let sv: Utf8<0, 4194304> = sr.2
+            if str_eq(k, "lab_id") then
+                continue(sr.1, false, PinnedLabKeyRecord { ..rec, lab_id: clip512(sv) })
+            else
+                if str_eq(k, "key_id") then
+                    continue(sr.1, false, PinnedLabKeyRecord { ..rec, key_id: clip256(sv) })
+                else
+                    continue(sr.1, false, PinnedLabKeyRecord { ..rec, public_key_base64: clip512(sv) })
+                end
+            end
+        end
+    end
+end
+
+pure fn decode_keyring_labs(s: Utf8<0, 4194304>, arr_pos: UInt64, limit: UInt64) -> (Bool, UInt64, Seq<PinnedLabKeyRecord, 0, 1024>, Utf8<0, 512>)
+    let p0: UInt64 = skip_ws(s, arr_pos, limit)
+    if p0 >= limit || s.byte_at(p0).unwrap_or(0u8) != 91u8 then
+        (false, p0, [; cap 1024], "expected JSON array for labs")
+    else
+        repeat max_iters 1026 with pos: UInt64 = p0 + 1u64, first: Bool = true, xs: Seq<PinnedLabKeyRecord, 0, 1024> = [; cap 1024]
+            let p: UInt64 = skip_ws(s, pos, limit)
+            if p >= limit then break (false, p, xs, "unterminated labs array") end
+            let b: UInt8 = s.byte_at(p).unwrap_or(0u8)
+            if b == 93u8 then
+                break (true, p + 1u64, xs, "")
+            end
+            let pe: UInt64 = if first then
+                p
+            else
+                if b == 44u8 then skip_ws(s, p + 1u64, limit) else limit + 1u64 end
+            end
+            if pe >= limit then break (false, p, xs, "expected ',' or ']' in labs array") end
+            let er: (Bool, UInt64, PinnedLabKeyRecord, Utf8<0, 512>) = decode_keyring_entry(s, pe, limit)
+            if !er.0 then break (false, er.1, xs, er.3) end
+            if xs.len() >= 1024u64 then break (false, er.1, xs, "keyring exceeds maximum 1024 labs") end
+            let ap: Result<Seq<PinnedLabKeyRecord, 0, 1024>, Unit> = xs.append(er.2)
+            let nxt: Seq<PinnedLabKeyRecord, 0, 1024> = match ap Ok(v) -> v Err(_) -> xs end
+            continue(er.1, false, nxt)
+        end
+    end
+end
+
+export pure fn decode_keyring_json(raw: Utf8<0, 4194304>) -> KeyringDecodeOutcome
+    let vs: CodecOutcome = validate_strict_json(raw, true, true, true, 64i64)
+    if !vs.ok then
+        kr_decode_err(vs.message)
+    else
+        let ob: (Bool, UInt64, UInt64, Utf8<0, 512>) = expect_obj_open(raw)
+        if !ob.0 then
+            kr_decode_err(ob.3)
+        else
+            let init_s: KeyringDecodeOutcome = KeyringDecodeOutcome {
+                ok: true, err_kind: "", message: "", schema: "", labs: [; cap 1024]
+            }
+            repeat max_iters 16 with pos: UInt64 = ob.1, first: Bool = true, st: KeyringDecodeOutcome = init_s
+                let m: (Bool, Bool, UInt64, Utf8<0, 128>, UInt64, Utf8<0, 512>) = next_obj_member(raw, pos, ob.2, first)
+                if !m.0 then break kr_decode_err(m.5) end
+                if m.1 then break st end
+                let k: Utf8<0, 128> = m.3
+                let vp: UInt64 = m.2
+                if !str_eq(k, "schema") && !str_eq(k, "labs") then
+                    break kr_decode_err(cat512("json: unknown field ", clip128_same(k)))
+                end
+                if str_eq(k, "schema") then
+                    let sr: (Bool, UInt64, Utf8<0, 4194304>, Utf8<0, 512>) = parse_json_str(raw, vp, ob.2)
+                    if !sr.0 then break kr_decode_err(sr.3) end
+                    continue(sr.1, false, KeyringDecodeOutcome { ..st, schema: clip128(sr.2) })
+                else
+                    let lr: (Bool, UInt64, Seq<PinnedLabKeyRecord, 0, 1024>, Utf8<0, 512>) = decode_keyring_labs(raw, vp, ob.2)
+                    if !lr.0 then break kr_decode_err(lr.3) end
+                    continue(lr.1, false, KeyringDecodeOutcome { ..st, labs: lr.2 })
+                end
+            end
+        end
+    end
+end
+
+# Pure spec helpers for faric test scenarios & properties
+export pure fn strict_json_default_ok(raw: Utf8<0, 4194304>) -> Bool
+    validate_strict_json(raw, true, true, true, 64i64).ok
+end
+
+export pure fn strict_depth_invariant_ok(d: Int64) -> Bool
+    let s_ok: Bool = validate_strict_json("42", true, true, true, d).ok
+    let o_ok: Bool = validate_strict_json("{\"a\":1}", true, true, true, d).ok
+    s_ok && (o_ok == (d >= 1i64))
+end
+
+export pure fn study_sample_valid_check(omit_dp: Bool) -> Bool
+    let raw: Utf8<0, 4194304> = if omit_dp then
+        "{\"schema\":\"concordia.study/v1\",\"study_id\":\"s1\",\"metric_name\":\"m\",\"value_column\":\"v\",\"min_samples_per_lab\":1,\"min_labs\":1}"
+    else
+        "{\"schema\":\"concordia.study/v1\",\"study_id\":\"s1\",\"metric_name\":\"m\",\"value_column\":\"v\",\"decimal_places\":0,\"min_samples_per_lab\":1,\"min_labs\":1}"
+    end
+    let r: StudyDecodeOutcome = decode_study_json(raw)
+    r.ok && str_eq(r.study_id, "s1")
+end
+
+export pure fn summary_sample_zero_check(with_extra: Bool) -> Bool
+    let raw: Utf8<0, 4194304> = if with_extra then
+        "{\"schema\":\"concordia.summary/v1\",\"study_id\":\"s1\",\"definition_digest\":\"sha256:00\",\"lab_id\":\"lab-a\",\"count\":2,\"sum_scaled\":0,\"decimal_places\":0,\"created_at\":\"2026-12-13T15:00:00Z\",\"key_id\":\"ed25519:11\",\"signature\":\"AA==\",\"raw_rows\":[]}"
+    else
+        "{\"schema\":\"concordia.summary/v1\",\"study_id\":\"s1\",\"definition_digest\":\"sha256:00\",\"lab_id\":\"lab-a\",\"count\":2,\"sum_scaled\":0,\"decimal_places\":0,\"created_at\":\"2026-12-13T15:00:00Z\",\"key_id\":\"ed25519:11\",\"signature\":\"AA==\"}"
+    end
+    let r: SummaryDecodeOutcome = decode_summary_json(raw)
+    r.ok && r.sum_scaled == 0i64 && r.decimal_places == 0i64
+end
+
+export pure fn keyring_json_count(raw: Utf8<0, 4194304>) -> Int64
+    let r: KeyringDecodeOutcome = decode_keyring_json(raw)
+    if r.ok then (r.labs.len() as Int64) else -1i64 end
+end

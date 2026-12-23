@@ -1,9 +1,12 @@
 package concordia
 
 import (
+	"crypto/ed25519"
+	"errors"
 	"fmt"
 	"math/big"
-	"sort"
+
+	"github.com/WillBeebe/concordia/internal/faridomain"
 )
 
 // AggregateOptions configures aggregator-side policy overrides.
@@ -57,6 +60,42 @@ type AggregateResult struct {
 	DisclosureNotice             string            `json:"disclosure_notice"`
 }
 
+func buildAggregateEntry(pubKeys map[string]ed25519.PublicKey, s LabSummary) faridomain.AggregateEntryInput {
+	pub, inKeyring := pubKeys[s.LabID]
+	var pinnedKeyID, sigErrKind, sigErrMsg string
+	sigValid := false
+	if inKeyring {
+		pinnedKeyID = PublicKeyID(pub)
+		if err := s.VerifySignature(pub); err != nil {
+			sigErrMsg = err.Error()
+			switch {
+			case errors.Is(err, ErrInvalidSummary):
+				sigErrKind = "invalid_summary"
+			case errors.Is(err, ErrInvalidKey):
+				sigErrKind = "invalid_key"
+			default:
+				sigErrKind = "invalid_signature"
+			}
+		} else {
+			sigValid = true
+		}
+	}
+	return faridomain.AggregateEntryInput{
+		Schema:           s.Schema,
+		StudyId:          s.StudyID,
+		DefinitionDigest: s.DefinitionDigest,
+		LabId:            s.LabID,
+		Count:            s.Count,
+		SumScaled:        s.SumScaled,
+		DecimalPlaces:    int64(s.DecimalPlaces),
+		InKeyring:        inKeyring,
+		PinnedKeyId:      pinnedKeyID,
+		SigValid:         sigValid,
+		SigErrKind:       sigErrKind,
+		SigErrMsg:        sigErrMsg,
+	}
+}
+
 // VerifySummary validates a single LabSummary against a StudyDefinition and
 // separately pinned Keyring without aggregating across multiple labs.
 func VerifySummary(study StudyDefinition, keyring Keyring, summary LabSummary, minSamplesOverride int64) error {
@@ -68,32 +107,14 @@ func VerifySummary(study StudyDefinition, keyring Keyring, summary LabSummary, m
 	if err != nil {
 		return err
 	}
-	effectiveMinSamples := study.MinSamplesPerLab
-	if minSamplesOverride > effectiveMinSamples {
-		effectiveMinSamples = minSamplesOverride
-	}
-	return verifyOneSummary(study, expectedDigest, pubKeys, summary, effectiveMinSamples)
-}
-
-func verifyOneSummary(study StudyDefinition, expectedDigest string, pubKeys map[string]ed25519PublicKey, summary LabSummary, effectiveMinSamples int64) error {
-	if summary.Schema != SummarySchema {
-		return fmt.Errorf("%w: summary schema must be %q", ErrInvalidSummary, SummarySchema)
-	}
-	if err := validateIdentifier("lab_id", summary.LabID); err != nil {
+	effectiveMinSamples := max(study.MinSamplesPerLab, minSamplesOverride)
+	entry := buildAggregateEntry(pubKeys, summary)
+	out, err := faridomain.TryVerifySummaryCohortEntry(study.StudyID, expectedDigest, int64(study.DecimalPlaces), effectiveMinSamples, entry)
+	if err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidSummary, err)
 	}
-	pub, ok := pubKeys[summary.LabID]
-	if !ok {
-		return fmt.Errorf("%w: lab %q is not pinned in keyring", ErrUnknownLab, summary.LabID)
-	}
-	if err := summary.VerifySignature(pub); err != nil {
-		return err
-	}
-	if summary.StudyID != study.StudyID || summary.DefinitionDigest != expectedDigest || summary.DecimalPlaces != study.DecimalPlaces {
-		return fmt.Errorf("%w: lab %q summary does not match study %q (%s)", ErrIncompatibleDefinition, summary.LabID, study.StudyID, expectedDigest)
-	}
-	if summary.Count <= 0 || summary.Count < effectiveMinSamples {
-		return fmt.Errorf("%w: lab %q count %d is below required minimum %d", ErrSampleTooSmall, summary.LabID, summary.Count, effectiveMinSamples)
+	if !out.Ok {
+		return fariErr(out.ErrKind, out.Message)
 	}
 	return nil
 }
@@ -107,90 +128,45 @@ func Aggregate(study StudyDefinition, keyring Keyring, summaries []LabSummary, o
 	if err != nil {
 		return AggregateResult{}, err
 	}
-	if opts.MinLabs < 0 {
-		return AggregateResult{}, fmt.Errorf("%w: min_labs override cannot be negative", ErrInvalidStudy)
-	}
-	if opts.MinSamplesPerLab < 0 {
-		return AggregateResult{}, fmt.Errorf("%w: min_samples_per_lab override cannot be negative", ErrInvalidStudy)
-	}
-
 	pubKeys, err := keyring.ValidateAndMap()
 	if err != nil {
 		return AggregateResult{}, err
 	}
-
-	effectiveMinLabs := study.MinLabs
-	if opts.MinLabs > effectiveMinLabs {
-		effectiveMinLabs = opts.MinLabs
+	entries := make([]faridomain.AggregateEntryInput, len(summaries))
+	for i, s := range summaries {
+		entries[i] = buildAggregateEntry(pubKeys, s)
 	}
-	effectiveMinSamples := study.MinSamplesPerLab
-	if opts.MinSamplesPerLab > effectiveMinSamples {
-		effectiveMinSamples = opts.MinSamplesPerLab
+	cohort, err := faridomain.TryAggregateCohort(study.toFariInput(), expectedDigest, int64(opts.MinLabs), opts.MinSamplesPerLab, entries)
+	if err != nil {
+		return AggregateResult{}, fmt.Errorf("%w: %v", ErrInvalidSummary, err)
 	}
-
-	seenLabs := make(map[string]struct{}, len(summaries))
-	var totalCount int64
-	var totalSumScaled int64
-
-	ordered := make([]LabSummary, 0, len(summaries))
-	for _, s := range summaries {
-		if err := validateIdentifier("lab_id", s.LabID); err != nil {
-			return AggregateResult{}, fmt.Errorf("%w: %v", ErrInvalidSummary, err)
-		}
-		if _, dup := seenLabs[s.LabID]; dup {
-			return AggregateResult{}, fmt.Errorf("%w: lab %q submitted more than once", ErrDuplicateLab, s.LabID)
-		}
-		seenLabs[s.LabID] = struct{}{}
-
-		if err := verifyOneSummary(study, expectedDigest, pubKeys, s, effectiveMinSamples); err != nil {
-			return AggregateResult{}, err
-		}
-
-		nextCount, ok := addInt64Checked(totalCount, s.Count)
-		if !ok {
-			return AggregateResult{}, fmt.Errorf("%w: aggregate count overflow adding lab %q", ErrOverflow, s.LabID)
-		}
-		nextSum, ok := addInt64Checked(totalSumScaled, s.SumScaled)
-		if !ok {
-			return AggregateResult{}, fmt.Errorf("%w: aggregate sum overflow adding lab %q", ErrOverflow, s.LabID)
-		}
-		totalCount = nextCount
-		totalSumScaled = nextSum
-		ordered = append(ordered, s)
+	if !cohort.Ok {
+		return AggregateResult{}, fariErr(cohort.ErrKind, cohort.Message)
 	}
 
-	if len(ordered) < effectiveMinLabs {
-		return AggregateResult{}, fmt.Errorf("%w: received %d distinct labs, require at least %d", ErrTooFewLabs, len(ordered), effectiveMinLabs)
-	}
-
-	sort.Slice(ordered, func(i, j int) bool {
-		return ordered[i].LabID < ordered[j].LabID
-	})
-
-	weighted, err := computeMeanExact(totalSumScaled, totalCount, study.DecimalPlaces)
+	weighted, err := computeMeanExact(cohort.TotalSumScaled, cohort.TotalCount, study.DecimalPlaces)
 	if err != nil {
 		return AggregateResult{}, err
 	}
 
 	sumOfLabMeans := new(big.Rat)
-	contribs := make([]LabContribution, 0, len(ordered))
-
-	for _, s := range ordered {
-		labMean, err := computeMeanExact(s.SumScaled, s.Count, study.DecimalPlaces)
+	contribs := make([]LabContribution, 0, len(cohort.Labs))
+	for _, lab := range cohort.Labs {
+		labMean, err := computeMeanExact(lab.SumScaled, lab.Count, study.DecimalPlaces)
 		if err != nil {
 			return AggregateResult{}, err
 		}
 		sumOfLabMeans.Add(sumOfLabMeans, labMean.rat)
 
-		weightRat := new(big.Rat).SetFrac(big.NewInt(s.Count), big.NewInt(totalCount))
+		weightRat := new(big.Rat).SetFrac(big.NewInt(lab.Count), big.NewInt(cohort.TotalCount))
 		weightShare, _ := weightRat.Float64()
 
 		contribs = append(contribs, LabContribution{
-			LabID:              s.LabID,
-			KeyID:              PublicKeyID(pubKeys[s.LabID]),
-			Count:              s.Count,
-			SumScaled:          s.SumScaled,
-			SumDecimal:         formatScaledInt64(s.SumScaled, study.DecimalPlaces),
+			LabID:              lab.LabId,
+			KeyID:              lab.KeyId,
+			Count:              lab.Count,
+			SumScaled:          lab.SumScaled,
+			SumDecimal:         lab.SumDecimal,
 			Mean:               labMean.floatVal,
 			MeanDecimal:        labMean.roundedDec,
 			MeanDecimalRounded: labMean.isRounded,
@@ -199,7 +175,7 @@ func Aggregate(study StudyDefinition, keyring Keyring, summaries []LabSummary, o
 		})
 	}
 
-	unweightedRat := new(big.Rat).Quo(sumOfLabMeans, big.NewRat(int64(len(ordered)), 1))
+	unweightedRat := new(big.Rat).Quo(sumOfLabMeans, big.NewRat(cohort.LabCount, 1))
 	unweighted := breakdownFromRat(unweightedRat)
 
 	return AggregateResult{
@@ -210,12 +186,12 @@ func Aggregate(study StudyDefinition, keyring Keyring, summaries []LabSummary, o
 		DefinitionDigest:             expectedDigest,
 		DecimalPlaces:                study.DecimalPlaces,
 		MeanDecimalPlaces:            MeanDisplayDecimalPlaces,
-		LabCount:                     len(ordered),
-		MinLabsRequired:              effectiveMinLabs,
-		MinSamplesPerLab:             effectiveMinSamples,
-		TotalCount:                   totalCount,
-		TotalSumScaled:               totalSumScaled,
-		TotalSumDecimal:              formatScaledInt64(totalSumScaled, study.DecimalPlaces),
+		LabCount:                     int(cohort.LabCount),
+		MinLabsRequired:              int(cohort.MinLabsRequired),
+		MinSamplesPerLab:             cohort.MinSamplesPerLab,
+		TotalCount:                   cohort.TotalCount,
+		TotalSumScaled:               cohort.TotalSumScaled,
+		TotalSumDecimal:              cohort.TotalSumDecimal,
 		WeightedMean:                 weighted.floatVal,
 		WeightedMeanDecimal:          weighted.roundedDec,
 		WeightedMeanDecimalRounded:   weighted.isRounded,

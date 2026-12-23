@@ -1,172 +1,42 @@
 package concordia
 
 import (
-	"bytes"
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode/utf8"
+
+	"github.com/WillBeebe/concordia/internal/faricodec"
 )
-
-type ed25519PublicKey = ed25519.PublicKey
-
-const maxJSONDepth = 64
 
 // ErrPathExists is returned when exclusive file creation refuses to overwrite
 // an existing file, directory, or symlink.
 var ErrPathExists = errors.New("concordia: destination path already exists")
 
-// validateStrictJSON rejects invalid UTF-8, excessive nesting depth, duplicate
-// or case-variant JSON object keys (including nested objects), non-lowercase
-// keys, and trailing tokens.
-func validateStrictJSON(data []byte) error {
-	if !utf8.Valid(data) {
-		return errors.New("invalid UTF-8 in JSON input")
-	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	tok, err := dec.Token()
-	if err != nil {
-		return err
-	}
-	if err := validateJSONValue(dec, tok, 0); err != nil {
-		return err
-	}
-	if _, err := dec.Token(); err != io.EOF {
-		return errors.New("unexpected trailing JSON content")
-	}
-	return nil
-}
-
-func validateJSONValue(dec *json.Decoder, tok json.Token, depth int) error {
-	if depth > maxJSONDepth {
-		return fmt.Errorf("JSON nesting depth exceeds maximum %d", maxJSONDepth)
-	}
-	if tok == nil {
-		return errors.New("JSON null values are not allowed")
-	}
-	delim, ok := tok.(json.Delim)
-	if !ok {
-		return nil
-	}
-	switch delim {
-	case '{':
-		seen := make(map[string]struct{})
-		for dec.More() {
-			keyTok, err := dec.Token()
-			if err != nil {
-				return err
-			}
-			key, ok := keyTok.(string)
-			if !ok {
-				return errors.New("expected string object key")
-			}
-			lower := strings.ToLower(key)
-			if _, dup := seen[lower]; dup {
-				return fmt.Errorf("duplicate or case-variant JSON key %q", key)
-			}
-			if key != lower {
-				return fmt.Errorf("non-lowercase JSON key %q", key)
-			}
-			seen[lower] = struct{}{}
-
-			valTok, err := dec.Token()
-			if err != nil {
-				return err
-			}
-			if err := validateJSONValue(dec, valTok, depth+1); err != nil {
-				return err
-			}
-		}
-		endTok, err := dec.Token()
-		if err != nil {
-			return err
-		}
-		if endTok != json.Delim('}') {
-			return errors.New("expected closing object brace")
-		}
-	case '[':
-		for dec.More() {
-			valTok, err := dec.Token()
-			if err != nil {
-				return err
-			}
-			if err := validateJSONValue(dec, valTok, depth+1); err != nil {
-				return err
-			}
-		}
-		endTok, err := dec.Token()
-		if err != nil {
-			return err
-		}
-		if endTok != json.Delim(']') {
-			return errors.New("expected closing array bracket")
-		}
-	}
-	return nil
-}
-
-// decodeStrictJSON validates UTF-8 and recursive case-insensitive key uniqueness,
-// then unmarshals a single JSON object while rejecting unknown fields (such as
-// smuggled raw rows) and trailing non-whitespace tokens.
-func decodeStrictJSON(data []byte, dst any) error {
-	if err := validateStrictJSON(data); err != nil {
-		return err
-	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(dst); err != nil {
-		return err
-	}
-	var trailing any
-	if err := dec.Decode(&trailing); err != io.EOF {
-		return fmt.Errorf("unexpected trailing JSON content")
-	}
-	return nil
-}
-
-type rawStudyDefinition struct {
-	Schema           *string `json:"schema"`
-	StudyID          *string `json:"study_id"`
-	Title            *string `json:"title"`
-	MetricName       *string `json:"metric_name"`
-	ValueColumn      *string `json:"value_column"`
-	DecimalPlaces    *int    `json:"decimal_places"`
-	Unit             *string `json:"unit"`
-	MinSamplesPerLab *int64  `json:"min_samples_per_lab"`
-	MinLabs          *int    `json:"min_labs"`
-}
-
 // DecodeStudyJSON strictly parses and validates a StudyDefinition JSON payload,
 // requiring all mandatory fields (including zero-valued decimal_places) to be
 // explicitly present and non-null.
 func DecodeStudyJSON(data []byte) (StudyDefinition, error) {
-	var raw rawStudyDefinition
-	if err := decodeStrictJSON(data, &raw); err != nil {
+	dec, err := faricodec.TryDecodeStudyJson(string(data))
+	if err != nil {
 		return StudyDefinition{}, fmt.Errorf("%w: %v", ErrInvalidStudy, err)
 	}
-	if raw.Schema == nil || raw.StudyID == nil || raw.MetricName == nil || raw.ValueColumn == nil ||
-		raw.DecimalPlaces == nil || raw.MinSamplesPerLab == nil || raw.MinLabs == nil {
-		return StudyDefinition{}, fmt.Errorf("%w: missing required field (schema, study_id, metric_name, value_column, decimal_places, min_samples_per_lab, min_labs must all be present)", ErrInvalidStudy)
+	if !dec.Ok {
+		return StudyDefinition{}, fariErr(dec.ErrKind, dec.Message)
 	}
 	s := StudyDefinition{
-		Schema:           *raw.Schema,
-		StudyID:          *raw.StudyID,
-		MetricName:       *raw.MetricName,
-		ValueColumn:      *raw.ValueColumn,
-		DecimalPlaces:    *raw.DecimalPlaces,
-		MinSamplesPerLab: *raw.MinSamplesPerLab,
-		MinLabs:          *raw.MinLabs,
-	}
-	if raw.Title != nil {
-		s.Title = *raw.Title
-	}
-	if raw.Unit != nil {
-		s.Unit = *raw.Unit
+		Schema:           dec.Schema,
+		StudyID:          dec.StudyId,
+		Title:            dec.Title,
+		MetricName:       dec.MetricName,
+		ValueColumn:      dec.ValueColumn,
+		DecimalPlaces:    int(dec.DecimalPlaces),
+		Unit:             dec.Unit,
+		MinSamplesPerLab: dec.MinSamplesPerLab,
+		MinLabs:          int(dec.MinLabs),
 	}
 	if err := s.Validate(); err != nil {
 		return StudyDefinition{}, err
@@ -185,10 +55,22 @@ func LoadStudyFile(path string) (StudyDefinition, error) {
 
 // DecodeKeyringJSON strictly parses and validates a Keyring JSON payload.
 func DecodeKeyringJSON(data []byte) (Keyring, error) {
-	var kr Keyring
-	if err := decodeStrictJSON(data, &kr); err != nil {
+	dec, err := faricodec.TryDecodeKeyringJson(string(data))
+	if err != nil {
 		return Keyring{}, fmt.Errorf("%w: %v", ErrInvalidKeyring, err)
 	}
+	if !dec.Ok {
+		return Keyring{}, fariErr(dec.ErrKind, dec.Message)
+	}
+	labs := make([]PinnedLabKey, len(dec.Labs))
+	for i, l := range dec.Labs {
+		labs[i] = PinnedLabKey{
+			LabID:     l.LabId,
+			KeyID:     l.KeyId,
+			PublicKey: l.PublicKeyBase64,
+		}
+	}
+	kr := Keyring{Schema: dec.Schema, Labs: labs}
 	if _, err := kr.ValidateAndMap(); err != nil {
 		return Keyring{}, err
 	}
@@ -206,9 +88,19 @@ func LoadKeyringFile(path string) (Keyring, error) {
 
 // DecodePrivateKeyJSON strictly parses and validates a LabPrivateKeyFile payload.
 func DecodePrivateKeyJSON(data []byte) (LabPrivateKeyFile, ed25519.PrivateKey, error) {
-	var kf LabPrivateKeyFile
-	if err := decodeStrictJSON(data, &kf); err != nil {
+	dec, err := faricodec.TryDecodePrivateKeyJson(string(data))
+	if err != nil {
 		return LabPrivateKeyFile{}, nil, fmt.Errorf("%w: %v", ErrInvalidKey, err)
+	}
+	if !dec.Ok {
+		return LabPrivateKeyFile{}, nil, fariErr(dec.ErrKind, dec.Message)
+	}
+	kf := LabPrivateKeyFile{
+		Schema:     dec.Schema,
+		LabID:      dec.LabId,
+		KeyID:      dec.KeyId,
+		PrivateKey: dec.PrivateKeyBase64,
+		PublicKey:  dec.PublicKeyBase64,
 	}
 	priv, err := kf.ParsePrivateKey()
 	if err != nil {
@@ -226,44 +118,28 @@ func LoadPrivateKeyFile(path string) (LabPrivateKeyFile, ed25519.PrivateKey, err
 	return DecodePrivateKeyJSON(data)
 }
 
-type rawLabSummary struct {
-	Schema           *string `json:"schema"`
-	StudyID          *string `json:"study_id"`
-	DefinitionDigest *string `json:"definition_digest"`
-	LabID            *string `json:"lab_id"`
-	Count            *int64  `json:"count"`
-	SumScaled        *int64  `json:"sum_scaled"`
-	DecimalPlaces    *int    `json:"decimal_places"`
-	CreatedAt        *string `json:"created_at"`
-	KeyID            *string `json:"key_id"`
-	Signature        *string `json:"signature"`
-}
-
 // DecodeSummaryJSON strictly parses a LabSummary JSON payload, rejecting unknown
 // fields, null values, or omitted required fields (including numeric fields
 // whose genuine value is 0 such as sum_scaled or decimal_places).
 func DecodeSummaryJSON(data []byte) (LabSummary, error) {
-	var raw rawLabSummary
-	if err := decodeStrictJSON(data, &raw); err != nil {
+	dec, err := faricodec.TryDecodeSummaryJson(string(data))
+	if err != nil {
 		return LabSummary{}, fmt.Errorf("%w: %v", ErrInvalidSummary, err)
 	}
-	if raw.Schema == nil || raw.StudyID == nil || raw.DefinitionDigest == nil ||
-		raw.LabID == nil || raw.Count == nil || raw.SumScaled == nil ||
-		raw.DecimalPlaces == nil || raw.CreatedAt == nil || raw.KeyID == nil ||
-		raw.Signature == nil {
-		return LabSummary{}, fmt.Errorf("%w: missing required field (all summary fields including count, sum_scaled, and decimal_places must be present and non-null)", ErrInvalidSummary)
+	if !dec.Ok {
+		return LabSummary{}, fariErr(dec.ErrKind, dec.Message)
 	}
 	return LabSummary{
-		Schema:           *raw.Schema,
-		StudyID:          *raw.StudyID,
-		DefinitionDigest: *raw.DefinitionDigest,
-		LabID:            *raw.LabID,
-		Count:            *raw.Count,
-		SumScaled:        *raw.SumScaled,
-		DecimalPlaces:    *raw.DecimalPlaces,
-		CreatedAt:        *raw.CreatedAt,
-		KeyID:            *raw.KeyID,
-		Signature:        *raw.Signature,
+		Schema:           dec.Schema,
+		StudyID:          dec.StudyId,
+		DefinitionDigest: dec.DefinitionDigest,
+		LabID:            dec.LabId,
+		Count:            dec.Count,
+		SumScaled:        dec.SumScaled,
+		DecimalPlaces:    int(dec.DecimalPlaces),
+		CreatedAt:        dec.CreatedAt,
+		KeyID:            dec.KeyId,
+		Signature:        dec.Signature,
 	}, nil
 }
 
@@ -369,8 +245,6 @@ func PathsAlias(a, b string) (bool, error) {
 	if ca == cb {
 		return true, nil
 	}
-	// If both paths already exist, also ask the OS directly (handles hard links
-	// and case-insensitive filesystems).
 	ia, errA := os.Lstat(a)
 	ib, errB := os.Lstat(b)
 	if errA == nil && errB == nil && os.SameFile(ia, ib) {

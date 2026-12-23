@@ -17,10 +17,10 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
+
+	"github.com/WillBeebe/concordia/internal/faridomain"
 )
 
 const (
@@ -34,9 +34,6 @@ const (
 	PrivateKeySchema = "concordia.private-key/v1"
 	// AggregateSchema identifies an aggregated federated study result.
 	AggregateSchema = "concordia.aggregate/v1"
-
-	studyDigestDomain = "concordia:study-digest:v1\n"
-	summarySignDomain = "concordia:summary-sign:v1\n"
 
 	// DisclosureNotice is attached to aggregate reports to make privacy limits explicit.
 	DisclosureNotice = "Exact aggregate release only; no differential privacy noise or formal privacy budget is applied. Small cohorts, outliers, and overlapping queries may still leak individual information."
@@ -58,6 +55,37 @@ var (
 	ErrTooFewLabs             = errors.New("concordia: participating lab count below minimum threshold")
 )
 
+func fariErr(kind, msg string) error {
+	switch kind {
+	case "invalid_study":
+		return fmt.Errorf("%w: %s", ErrInvalidStudy, msg)
+	case "invalid_keyring":
+		return fmt.Errorf("%w: %s", ErrInvalidKeyring, msg)
+	case "invalid_key":
+		return fmt.Errorf("%w: %s", ErrInvalidKey, msg)
+	case "invalid_summary":
+		return fmt.Errorf("%w: %s", ErrInvalidSummary, msg)
+	case "invalid_csv":
+		return fmt.Errorf("%w: %s", ErrInvalidCSV, msg)
+	case "duplicate_lab":
+		return fmt.Errorf("%w: %s", ErrDuplicateLab, msg)
+	case "unknown_lab":
+		return fmt.Errorf("%w: %s", ErrUnknownLab, msg)
+	case "invalid_signature":
+		return fmt.Errorf("%w: %s", ErrInvalidSignature, msg)
+	case "incompatible_definition":
+		return fmt.Errorf("%w: %s", ErrIncompatibleDefinition, msg)
+	case "overflow":
+		return fmt.Errorf("%w: %s", ErrOverflow, msg)
+	case "sample_too_small":
+		return fmt.Errorf("%w: %s", ErrSampleTooSmall, msg)
+	case "too_few_labs":
+		return fmt.Errorf("%w: %s", ErrTooFewLabs, msg)
+	default:
+		return errors.New(msg)
+	}
+}
+
 // StudyDefinition canonically defines a federated experiment metric and minimum
 // participation thresholds. Its SHA-256 Digest binds every signed LabSummary.
 type StudyDefinition struct {
@@ -72,40 +100,28 @@ type StudyDefinition struct {
 	MinLabs          int    `json:"min_labs"`
 }
 
-type canonicalStudyPayload struct {
-	Schema           string `json:"schema"`
-	StudyID          string `json:"study_id"`
-	Title            string `json:"title"`
-	MetricName       string `json:"metric_name"`
-	ValueColumn      string `json:"value_column"`
-	DecimalPlaces    int    `json:"decimal_places"`
-	Unit             string `json:"unit"`
-	MinSamplesPerLab int64  `json:"min_samples_per_lab"`
-	MinLabs          int    `json:"min_labs"`
+func (s StudyDefinition) toFariInput() faridomain.StudyInput {
+	return faridomain.StudyInput{
+		Schema:           s.Schema,
+		StudyId:          s.StudyID,
+		Title:            s.Title,
+		MetricName:       s.MetricName,
+		ValueColumn:      s.ValueColumn,
+		DecimalPlaces:    int64(s.DecimalPlaces),
+		Unit:             s.Unit,
+		MinSamplesPerLab: s.MinSamplesPerLab,
+		MinLabs:          int64(s.MinLabs),
+	}
 }
 
 // Validate checks that all required study definition fields are well-formed.
 func (s StudyDefinition) Validate() error {
-	if s.Schema != StudySchema {
-		return fmt.Errorf("%w: schema must be %q", ErrInvalidStudy, StudySchema)
-	}
-	if err := validateIdentifier("study_id", s.StudyID); err != nil {
+	out, err := faridomain.TryValidateStudy(s.toFariInput())
+	if err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidStudy, err)
 	}
-	if err := validateNonEmptyTrimmed("metric_name", s.MetricName); err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidStudy, err)
-	}
-	if err := validateNonEmptyTrimmed("value_column", s.ValueColumn); err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidStudy, err)
-	}
-	if s.DecimalPlaces < 0 || s.DecimalPlaces > MaxDecimalPlaces {
-		return fmt.Errorf("%w: decimal_places must be in [0, %d]", ErrInvalidStudy, MaxDecimalPlaces)
-	}
-	if s.MinSamplesPerLab < 1 {
-		return fmt.Errorf("%w: min_samples_per_lab must be >= 1", ErrInvalidStudy)
-	}
-	if s.MinLabs < 1 {
-		return fmt.Errorf("%w: min_labs must be >= 1", ErrInvalidStudy)
+	if !out.Ok {
+		return fariErr(out.ErrKind, out.Message)
 	}
 	return nil
 }
@@ -113,28 +129,15 @@ func (s StudyDefinition) Validate() error {
 // Digest returns the deterministic domain-separated SHA-256 digest of the study
 // and metric definition in the format "sha256:<64-hex>".
 func (s StudyDefinition) Digest() (string, error) {
-	if err := s.Validate(); err != nil {
-		return "", err
-	}
-	payload := canonicalStudyPayload{
-		Schema:           s.Schema,
-		StudyID:          s.StudyID,
-		Title:            s.Title,
-		MetricName:       s.MetricName,
-		ValueColumn:      s.ValueColumn,
-		DecimalPlaces:    s.DecimalPlaces,
-		Unit:             s.Unit,
-		MinSamplesPerLab: s.MinSamplesPerLab,
-		MinLabs:          s.MinLabs,
-	}
-	raw, err := json.Marshal(payload)
+	out, err := faridomain.TryCanonicalStudyPreimage(s.toFariInput())
 	if err != nil {
-		return "", fmt.Errorf("%w: marshal canonical study: %v", ErrInvalidStudy, err)
+		return "", fmt.Errorf("%w: %v", ErrInvalidStudy, err)
 	}
-	h := sha256.New()
-	_, _ = h.Write([]byte(studyDigestDomain))
-	_, _ = h.Write(raw)
-	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
+	if !out.Ok {
+		return "", fariErr(out.ErrKind, out.Message)
+	}
+	sum := sha256.Sum256([]byte(out.Payload))
+	return "sha256:" + hex.EncodeToString(sum[:]), nil
 }
 
 // LabSummary is the only artifact that leaves a lab's local CSV analysis.
@@ -153,38 +156,25 @@ type LabSummary struct {
 	Signature        string `json:"signature"`
 }
 
-type canonicalSummaryPayload struct {
-	Schema           string `json:"schema"`
-	StudyID          string `json:"study_id"`
-	DefinitionDigest string `json:"definition_digest"`
-	LabID            string `json:"lab_id"`
-	Count            int64  `json:"count"`
-	SumScaled        int64  `json:"sum_scaled"`
-	DecimalPlaces    int    `json:"decimal_places"`
-	CreatedAt        string `json:"created_at"`
-	KeyID            string `json:"key_id"`
-}
-
 func (s LabSummary) signingPayload() ([]byte, error) {
-	payload := canonicalSummaryPayload{
+	out, err := faridomain.TryCanonicalSummarySigningPayload(faridomain.SummarySignInput{
 		Schema:           s.Schema,
-		StudyID:          s.StudyID,
+		StudyId:          s.StudyID,
 		DefinitionDigest: s.DefinitionDigest,
-		LabID:            s.LabID,
+		LabId:            s.LabID,
 		Count:            s.Count,
 		SumScaled:        s.SumScaled,
-		DecimalPlaces:    s.DecimalPlaces,
+		DecimalPlaces:    int64(s.DecimalPlaces),
 		CreatedAt:        s.CreatedAt,
-		KeyID:            s.KeyID,
-	}
-	raw, err := json.Marshal(payload)
+		KeyId:            s.KeyID,
+	})
 	if err != nil {
-		return nil, fmt.Errorf("%w: marshal signing payload: %v", ErrInvalidSummary, err)
+		return nil, fmt.Errorf("%w: %v", ErrInvalidSummary, err)
 	}
-	out := make([]byte, 0, len(summarySignDomain)+len(raw))
-	out = append(out, summarySignDomain...)
-	out = append(out, raw...)
-	return out, nil
+	if !out.Ok {
+		return nil, fariErr(out.ErrKind, out.Message)
+	}
+	return []byte(out.Payload), nil
 }
 
 // Sign computes and attaches the Ed25519 signature for this summary using priv.
@@ -209,14 +199,12 @@ func (s LabSummary) VerifySignature(pub ed25519.PublicKey) error {
 	if len(pub) != ed25519.PublicKeySize {
 		return fmt.Errorf("%w: expected %d-byte Ed25519 public key", ErrInvalidKey, ed25519.PublicKeySize)
 	}
-	if s.Schema != SummarySchema {
-		return fmt.Errorf("%w: schema must be %q", ErrInvalidSummary, SummarySchema)
+	env, err := faridomain.TryValidateSummaryVerifyEnvelope(s.Schema, s.LabID, PublicKeyID(pub), s.KeyID, s.Signature)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidSummary, err)
 	}
-	if s.KeyID != "" && s.KeyID != PublicKeyID(pub) {
-		return fmt.Errorf("%w: key_id does not match pinned key for lab %q", ErrInvalidSignature, s.LabID)
-	}
-	if s.Signature == "" {
-		return fmt.Errorf("%w: empty signature for lab %q", ErrInvalidSignature, s.LabID)
+	if !env.Ok {
+		return fariErr(env.ErrKind, env.Message)
 	}
 	sig, err := base64.StdEncoding.DecodeString(s.Signature)
 	if err != nil || len(sig) != ed25519.SignatureSize {
@@ -258,8 +246,12 @@ type Keyring struct {
 
 // GenerateLabKey generates a fresh Ed25519 keypair for labID.
 func GenerateLabKey(labID string) (LabPrivateKeyFile, PinnedLabKey, error) {
-	if err := validateIdentifier("lab_id", labID); err != nil {
+	idOut, err := faridomain.TryValidateIdentifier("lab_id", labID)
+	if err != nil {
 		return LabPrivateKeyFile{}, PinnedLabKey{}, fmt.Errorf("%w: %v", ErrInvalidKey, err)
+	}
+	if !idOut.Ok {
+		return LabPrivateKeyFile{}, PinnedLabKey{}, fariErr("invalid_key", idOut.Message)
 	}
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -268,28 +260,27 @@ func GenerateLabKey(labID string) (LabPrivateKeyFile, PinnedLabKey, error) {
 	keyID := PublicKeyID(pub)
 	privB64 := base64.StdEncoding.EncodeToString(priv)
 	pubB64 := base64.StdEncoding.EncodeToString(pub)
-	privFile := LabPrivateKeyFile{
-		Schema:     PrivateKeySchema,
-		LabID:      labID,
-		KeyID:      keyID,
-		PrivateKey: privB64,
-		PublicKey:  pubB64,
-	}
-	pinned := PinnedLabKey{
-		LabID:     labID,
-		KeyID:     keyID,
-		PublicKey: pubB64,
-	}
-	return privFile, pinned, nil
+	return LabPrivateKeyFile{
+			Schema:     PrivateKeySchema,
+			LabID:      labID,
+			KeyID:      keyID,
+			PrivateKey: privB64,
+			PublicKey:  pubB64,
+		}, PinnedLabKey{
+			LabID:     labID,
+			KeyID:     keyID,
+			PublicKey: pubB64,
+		}, nil
 }
 
 // ParsePrivateKey validates and extracts the Ed25519 private key from LabPrivateKeyFile.
 func (k LabPrivateKeyFile) ParsePrivateKey() (ed25519.PrivateKey, error) {
-	if k.Schema != PrivateKeySchema {
-		return nil, fmt.Errorf("%w: schema must be %q", ErrInvalidKey, PrivateKeySchema)
-	}
-	if err := validateIdentifier("lab_id", k.LabID); err != nil {
+	env, err := faridomain.TryValidatePrivateKeyEnvelope(k.Schema, k.LabID)
+	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidKey, err)
+	}
+	if !env.Ok {
+		return nil, fariErr(env.ErrKind, env.Message)
 	}
 	raw, err := base64.StdEncoding.DecodeString(k.PrivateKey)
 	if err != nil || len(raw) != ed25519.PrivateKeySize {
@@ -303,8 +294,12 @@ func (k LabPrivateKeyFile) ParsePrivateKey() (ed25519.PrivateKey, error) {
 			return nil, fmt.Errorf("%w: public_key_base64 does not match private key", ErrInvalidKey)
 		}
 	}
-	if k.KeyID != "" && k.KeyID != PublicKeyID(pub) {
-		return nil, fmt.Errorf("%w: key_id does not match derived public key", ErrInvalidKey)
+	bind, err := faridomain.TryValidatePrivateKeyBinding(k.KeyID, PublicKeyID(pub))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidKey, err)
+	}
+	if !bind.Ok {
+		return nil, fariErr(bind.ErrKind, bind.Message)
 	}
 	return priv, nil
 }
@@ -312,35 +307,32 @@ func (k LabPrivateKeyFile) ParsePrivateKey() (ed25519.PrivateKey, error) {
 // ValidateAndMap validates the keyring and returns a lab_id -> ed25519.PublicKey map.
 // Duplicate lab IDs and duplicate public keys across distinct labs are rejected.
 func (kr Keyring) ValidateAndMap() (map[string]ed25519.PublicKey, error) {
-	if kr.Schema != KeyringSchema {
-		return nil, fmt.Errorf("%w: schema must be %q", ErrInvalidKeyring, KeyringSchema)
-	}
-	if len(kr.Labs) == 0 {
-		return nil, fmt.Errorf("%w: keyring must pin at least one lab", ErrInvalidKeyring)
-	}
+	checks := make([]faridomain.KeyringEntryCheck, 0, len(kr.Labs))
 	byLab := make(map[string]ed25519.PublicKey, len(kr.Labs))
-	seenPubs := make(map[string]string, len(kr.Labs))
 	for _, entry := range kr.Labs {
-		if err := validateIdentifier("lab_id", entry.LabID); err != nil {
-			return nil, fmt.Errorf("%w: %v", ErrInvalidKeyring, err)
-		}
-		if _, dup := byLab[entry.LabID]; dup {
-			return nil, fmt.Errorf("%w: duplicate lab_id %q in keyring", ErrInvalidKeyring, entry.LabID)
-		}
 		rawPub, err := base64.StdEncoding.DecodeString(entry.PublicKey)
-		if err != nil || len(rawPub) != ed25519.PublicKeySize {
-			return nil, fmt.Errorf("%w: invalid Ed25519 public key for lab %q", ErrInvalidKeyring, entry.LabID)
+		pubValid := err == nil && len(rawPub) == ed25519.PublicKeySize
+		var computedKeyID string
+		if pubValid {
+			pub := ed25519.PublicKey(rawPub)
+			computedKeyID = PublicKeyID(pub)
+			if _, exists := byLab[entry.LabID]; !exists {
+				byLab[entry.LabID] = pub
+			}
 		}
-		pub := ed25519.PublicKey(rawPub)
-		keyID := PublicKeyID(pub)
-		if entry.KeyID != "" && entry.KeyID != keyID {
-			return nil, fmt.Errorf("%w: key_id mismatch for lab %q", ErrInvalidKeyring, entry.LabID)
-		}
-		if prevLab, dupPub := seenPubs[keyID]; dupPub {
-			return nil, fmt.Errorf("%w: labs %q and %q share identical public key", ErrInvalidKeyring, prevLab, entry.LabID)
-		}
-		seenPubs[keyID] = entry.LabID
-		byLab[entry.LabID] = pub
+		checks = append(checks, faridomain.KeyringEntryCheck{
+			LabId:         entry.LabID,
+			DeclaredKeyId: entry.KeyID,
+			ComputedKeyId: computedKeyID,
+			PubValid:      pubValid,
+		})
+	}
+	out, err := faridomain.TryValidateKeyringEntries(kr.Schema, checks)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidKeyring, err)
+	}
+	if !out.Ok {
+		return nil, fariErr(out.ErrKind, out.Message)
 	}
 	return byLab, nil
 }
@@ -349,27 +341,4 @@ func (kr Keyring) ValidateAndMap() (map[string]ed25519.PublicKey, error) {
 func PublicKeyID(pub ed25519.PublicKey) string {
 	sum := sha256.Sum256(pub)
 	return "ed25519:" + hex.EncodeToString(sum[:8])
-}
-
-func validateIdentifier(field, value string) error {
-	if err := validateNonEmptyTrimmed(field, value); err != nil {
-		return err
-	}
-	for _, r := range value {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
-			continue
-		}
-		return fmt.Errorf("%s contains invalid character %q", field, r)
-	}
-	return nil
-}
-
-func validateNonEmptyTrimmed(field, value string) error {
-	if value == "" {
-		return fmt.Errorf("%s must not be empty", field)
-	}
-	if strings.TrimSpace(value) != value {
-		return fmt.Errorf("%s must not have leading or trailing whitespace", field)
-	}
-	return nil
 }

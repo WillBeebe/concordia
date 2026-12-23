@@ -1,0 +1,514 @@
+fari 5
+
+export application farimath
+
+profile
+    name "concordia_math"
+    max_loop_steps 65536
+    max_alloc_bytes 4194304
+    max_call_depth 16
+end
+
+export record Pow10Outcome
+    ok: Bool
+    value: Int64
+    err_msg: Utf8<0, 256>
+end
+
+export record CheckedInt64Outcome
+    ok: Bool
+    value: Int64
+end
+
+export record ParseDecimalOutcome
+    ok: Bool
+    err_kind: Utf8<0, 32>
+    err_msg: Utf8<0, 256>
+    value: Int64
+end
+
+export record RatioOutcome
+    ok: Bool
+    exact_ratio: Utf8<0, 128>
+end
+
+export pure fn max_decimal_places() -> Int64
+    6i64
+end
+
+export pure fn mean_display_decimal_places() -> Int64
+    6i64
+end
+
+pure fn min_int64() -> Int64
+    -9223372036854775807i64 - 1i64
+end
+
+pure fn max_int64() -> Int64
+    9223372036854775807i64
+end
+
+pure fn concat_u32(a: Utf8<0, 32>, b: Utf8<0, 32>) -> Utf8<0, 32>
+    let r: Result<Utf8<0, 32>, Unit> = a.concat(b)
+    match r
+        Ok(v) -> v
+        Err(_) -> a
+    end
+end
+
+pure fn concat_u64(a: Utf8<0, 64>, b: Utf8<0, 64>) -> Utf8<0, 64>
+    let r: Result<Utf8<0, 64>, Unit> = a.concat(b)
+    match r
+        Ok(v) -> v
+        Err(_) -> a
+    end
+end
+
+pure fn concat_u256(a: Utf8<0, 256>, b: Utf8<0, 256>) -> Utf8<0, 256>
+    let r: Result<Utf8<0, 256>, Unit> = a.concat(b)
+    match r
+        Ok(v) -> v
+        Err(_) -> a
+    end
+end
+
+pure fn slice_u256(s: Utf8<0, 256>, start: UInt64, stop: UInt64) -> Utf8<0, 256>
+    let r: Result<Utf8<0, 256>, Unit> = s.byte_slice(start, stop)
+    match r
+        Ok(v) -> v
+        Err(_) -> ""
+    end
+end
+
+pure fn slice_u4096(s: Utf8<0, 4096>, start: UInt64, stop: UInt64) -> Utf8<0, 4096>
+    let r: Result<Utf8<0, 4096>, Unit> = s.byte_slice(start, stop)
+    match r
+        Ok(v) -> v
+        Err(_) -> ""
+    end
+end
+
+pure fn digit_char(d: UInt64) -> Utf8<1, 1>
+    match d
+        0u64 -> "0"
+        1u64 -> "1"
+        2u64 -> "2"
+        3u64 -> "3"
+        4u64 -> "4"
+        5u64 -> "5"
+        6u64 -> "6"
+        7u64 -> "7"
+        8u64 -> "8"
+        _ -> "9"
+    end
+end
+
+pure fn pow10_u64_internal(dp: Int64) -> UInt64
+    match dp
+        0i64 -> 1u64
+        1i64 -> 10u64
+        2i64 -> 100u64
+        3i64 -> 1000u64
+        4i64 -> 10000u64
+        5i64 -> 100000u64
+        _ -> 1000000u64
+    end
+end
+
+export pure fn pow10_int64(decimal_places: Int64) -> Pow10Outcome
+    if decimal_places < 0i64 || decimal_places > 6i64 then
+        let dp_str: Utf8<0, 32> = int64_to_dec(decimal_places)
+        let msg: Utf8<0, 256> = concat_u256("decimal_places ", concat_u256(dp_str, " out of range [0, 6]"))
+        Pow10Outcome { ok: false, value: 0i64, err_msg: msg }
+    else
+        Pow10Outcome { ok: true, value: (pow10_u64_internal(decimal_places) as Int64), err_msg: "" }
+    end
+end
+
+export pure fn add_int64_checked(a: Int64, b: Int64) -> CheckedInt64Outcome
+    if b > 0i64 && a > max_int64() - b then
+        CheckedInt64Outcome { ok: false, value: 0i64 }
+    else
+        if b < 0i64 && a < min_int64() - b then
+            CheckedInt64Outcome { ok: false, value: 0i64 }
+        else
+            CheckedInt64Outcome { ok: true, value: a + b }
+        end
+    end
+end
+
+export pure fn uint64_to_dec(v: UInt64) -> Utf8<0, 32>
+    if v == 0u64 then
+        "0"
+    else
+        repeat max_iters 24 with cur: UInt64 = v, acc: Utf8<0, 32> = ""
+            if cur == 0u64 then
+                break acc
+            end
+            let ch: Utf8<1, 1> = digit_char(cur % 10u64)
+            continue(cur / 10u64, concat_u32(ch, acc))
+        end
+    end
+end
+
+export pure fn int64_to_dec(v: Int64) -> Utf8<0, 32>
+    if v == 0i64 then
+        "0"
+    else
+        if v < 0i64 then
+            let mag: UInt64 = if v == min_int64() then
+                9223372036854775808u64
+            else
+                ((-v) as UInt64)
+            end
+            concat_u32("-", uint64_to_dec(mag))
+        else
+            uint64_to_dec(v as UInt64)
+        end
+    end
+end
+
+export pure fn is_ascii_ws(b: UInt8) -> Bool
+    b == 32u8 || (b >= 9u8 && b <= 13u8)
+end
+
+pure fn ws_forward_step(s: Utf8<0, 4096>, pos: UInt64, limit: UInt64) -> UInt64
+    let b0: UInt8 = s.byte_at(pos).unwrap_or(0u8)
+    if is_ascii_ws(b0) then
+        1u64
+    else
+        if b0 == 194u8 && pos + 1u64 < limit then
+            let b1: UInt8 = s.byte_at(pos + 1u64).unwrap_or(0u8)
+            if b1 == 133u8 || b1 == 160u8 then 2u64 else 0u64 end
+        else
+            if b0 == 225u8 && pos + 2u64 < limit then
+                let b1: UInt8 = s.byte_at(pos + 1u64).unwrap_or(0u8)
+                let b2: UInt8 = s.byte_at(pos + 2u64).unwrap_or(0u8)
+                if b1 == 154u8 && b2 == 128u8 then 3u64 else 0u64 end
+            else
+                if b0 == 226u8 && pos + 2u64 < limit then
+                    let b1: UInt8 = s.byte_at(pos + 1u64).unwrap_or(0u8)
+                    let b2: UInt8 = s.byte_at(pos + 2u64).unwrap_or(0u8)
+                    if b1 == 128u8 && ((b2 >= 128u8 && b2 <= 138u8) || b2 == 168u8 || b2 == 169u8 || b2 == 175u8) then
+                        3u64
+                    else
+                        if b1 == 129u8 && b2 == 159u8 then 3u64 else 0u64 end
+                    end
+                else
+                    if b0 == 227u8 && pos + 2u64 < limit then
+                        let b1: UInt8 = s.byte_at(pos + 1u64).unwrap_or(0u8)
+                        let b2: UInt8 = s.byte_at(pos + 2u64).unwrap_or(0u8)
+                        if b1 == 128u8 && b2 == 128u8 then 3u64 else 0u64 end
+                    else
+                        0u64
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn trim_bounds(s: Utf8<0, 4096>) -> (UInt64, UInt64)
+    let n: UInt64 = s.byte_len()
+    let start: UInt64 = repeat max_iters 4097 with p: UInt64 = 0u64
+        if p >= n then
+            break p
+        end
+        let adv: UInt64 = ws_forward_step(s, p, n)
+        if adv == 0u64 then
+            break p
+        end
+        continue(p + adv)
+    end
+    let stop: UInt64 = repeat max_iters 4097 with q: UInt64 = n
+        if q <= start then
+            break start
+        end
+        let b_prev: UInt8 = s.byte_at(q - 1u64).unwrap_or(0u8)
+        if is_ascii_ws(b_prev) then
+            continue(q - 1u64)
+        end
+        if q >= start + 2u64 && ws_forward_step(s, q - 2u64, q) == 2u64 then
+            continue(q - 2u64)
+        end
+        if q >= start + 3u64 && ws_forward_step(s, q - 3u64, q) == 3u64 then
+            continue(q - 3u64)
+        end
+        break q
+    end
+    (start, stop)
+end
+
+pure fn dec_err(kind: Utf8<0, 32>, msg: Utf8<0, 256>) -> ParseDecimalOutcome
+    ParseDecimalOutcome { ok: false, err_kind: kind, err_msg: msg, value: 0i64 }
+end
+
+pure fn accum_range(s: Utf8<0, 4096>, from_p: UInt64, to_p: UInt64, limit: UInt64, init_mag: UInt64) -> (Bool, UInt64, Utf8<0, 32>, Utf8<0, 256>)
+    repeat max_iters 4097 with i: UInt64 = from_p, mag: UInt64 = init_mag
+        if i >= to_p then
+            break (true, mag, "", "")
+        end
+        let b: UInt8 = s.byte_at(i).unwrap_or(0u8)
+        if b < 48u8 || b > 57u8 then
+            break (false, 0u64, "invalid_csv", "invalid numeric character")
+        end
+        let d: UInt64 = ((b - 48u8) as UInt64)
+        if mag > (limit - d) / 10u64 then
+            break (false, 0u64, "overflow", "scaled value exceeds int64 bounds")
+        end
+        continue(i + 1u64, mag * 10u64 + d)
+    end
+end
+
+pure fn accum_zeros(count: Int64, limit: UInt64, init_mag: UInt64) -> (Bool, UInt64)
+    repeat max_iters 8 with k: Int64 = 0i64, mag: UInt64 = init_mag
+        if k >= count then
+            break (true, mag)
+        end
+        if mag > limit / 10u64 then
+            break (false, 0u64)
+        end
+        continue(k + 1i64, mag * 10u64)
+    end
+end
+
+pure fn find_byte_in_range(s: Utf8<0, 4096>, target: UInt8, from_p: UInt64, to_p: UInt64) -> (Bool, UInt64)
+    repeat max_iters 4097 with i: UInt64 = from_p
+        if i >= to_p then
+            break (false, to_p)
+        end
+        if s.byte_at(i).unwrap_or(0u8) == target then
+            break (true, i)
+        end
+        continue(i + 1u64)
+    end
+end
+
+export pure fn parse_scaled_decimal(raw: Utf8<0, 4096>, decimal_places: Int64) -> ParseDecimalOutcome
+    if decimal_places < 0i64 || decimal_places > 6i64 then
+        let dp_str: Utf8<0, 32> = int64_to_dec(decimal_places)
+        dec_err("invalid_study", concat_u256("decimal_places ", concat_u256(dp_str, " out of range [0, 6]")))
+    else
+        let bounds: (UInt64, UInt64) = trim_bounds(raw)
+        if bounds.0 >= bounds.1 then
+            dec_err("invalid_csv", "empty numeric value")
+        else
+            let first: UInt8 = raw.byte_at(bounds.0).unwrap_or(0u8)
+            let neg: Bool = first == 45u8
+            let pos0: UInt64 = if first == 45u8 || first == 43u8 then bounds.0 + 1u64 else bounds.0 end
+            if pos0 >= bounds.1 then
+                dec_err("invalid_csv", "missing digits")
+            else
+                let dot1: (Bool, UInt64) = find_byte_in_range(raw, 46u8, pos0, bounds.1)
+                if dot1.0 && decimal_places == 0i64 then
+                    dec_err("invalid_csv", "fractional value not allowed when decimal_places is 0")
+                else
+                    let int_start: UInt64 = pos0
+                    let int_end: UInt64 = if dot1.0 then dot1.1 else bounds.1 end
+                    let frac_start: UInt64 = if dot1.0 then dot1.1 + 1u64 else bounds.1 end
+                    let frac_end: UInt64 = bounds.1
+                    let dot2: (Bool, UInt64) = if dot1.0 then find_byte_in_range(raw, 46u8, frac_start, frac_end) else (false, frac_end) end
+                    if dot2.0 then
+                        dec_err("invalid_csv", "multiple decimal points")
+                    else
+                        let frac_len: Int64 = ((frac_end - frac_start) as Int64)
+                        if dot1.0 && frac_len > decimal_places then
+                            dec_err("invalid_csv", concat_u256("fractional precision exceeds decimal_places=", int64_to_dec(decimal_places)))
+                        else
+                            if int_end == int_start && frac_end == frac_start then
+                                dec_err("invalid_csv", "missing digits")
+                            else
+                                let limit: UInt64 = if neg then 9223372036854775808u64 else 9223372036854775807u64 end
+                                let r1: (Bool, UInt64, Utf8<0, 32>, Utf8<0, 256>) = accum_range(raw, int_start, int_end, limit, 0u64)
+                                if !r1.0 then
+                                    dec_err(r1.2, r1.3)
+                                else
+                                    let r2: (Bool, UInt64, Utf8<0, 32>, Utf8<0, 256>) = accum_range(raw, frac_start, frac_end, limit, r1.1)
+                                    if !r2.0 then
+                                        dec_err(r2.2, r2.3)
+                                    else
+                                        let pad_need: Int64 = decimal_places - frac_len
+                                        let r3: (Bool, UInt64) = accum_zeros(pad_need, limit, r2.1)
+                                        if !r3.0 then
+                                            dec_err("overflow", "scaled value exceeds int64 bounds")
+                                        else
+                                            let mag: UInt64 = r3.1
+                                            let signed_v: Int64 = if neg then
+                                                if mag == 9223372036854775808u64 then
+                                                    min_int64()
+                                                else
+                                                    -(mag as Int64)
+                                                end
+                                            else
+                                                (mag as Int64)
+                                            end
+                                            ParseDecimalOutcome { ok: true, err_kind: "", err_msg: "", value: signed_v }
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+export pure fn format_scaled_int64(v: Int64, decimal_places: Int64) -> Utf8<0, 64>
+    if decimal_places <= 0i64 then
+        concat_u64("", int64_to_dec(v))
+    else
+        let dp: Int64 = if decimal_places > 6i64 then 6i64 else decimal_places end
+        let neg: Bool = v < 0i64
+        let mag: UInt64 = if neg then
+            if v == min_int64() then 9223372036854775808u64 else ((-v) as UInt64) end
+        else
+            (v as UInt64)
+        end
+        let scale: UInt64 = pow10_u64_internal(dp)
+        let whole: UInt64 = mag / scale
+        let rem: UInt64 = mag % scale
+        let rem_str: Utf8<0, 32> = uint64_to_dec(rem)
+        let rlen: UInt64 = rem_str.byte_len()
+        let pad_n: UInt64 = if (dp as UInt64) > rlen then (dp as UInt64) - rlen else 0u64 end
+        let zeros: Utf8<0, 32> = repeat max_iters 8 with k: UInt64 = 0u64, zs: Utf8<0, 32> = ""
+            if k >= pad_n then break zs end
+            continue(k + 1u64, concat_u32(zs, "0"))
+        end
+        let frac: Utf8<0, 32> = concat_u32(zeros, rem_str)
+        let body: Utf8<0, 64> = concat_u64(uint64_to_dec(whole), concat_u64(".", frac))
+        if neg then concat_u64("-", body) else body end
+    end
+end
+
+export pure fn normalize_rat_decimal_str(raw: Utf8<0, 256>) -> Utf8<0, 256>
+    let n: UInt64 = raw.byte_len()
+    let has_dot: Bool = repeat max_iters 257 with i: UInt64 = 0u64
+        if i >= n then break false end
+        if raw.byte_at(i).unwrap_or(0u8) == 46u8 then break true end
+        continue(i + 1u64)
+    end
+    if !has_dot then
+        raw
+    else
+        let stop0: UInt64 = repeat max_iters 257 with j: UInt64 = n
+            if j == 0u64 then break 0u64 end
+            if raw.byte_at(j - 1u64).unwrap_or(0u8) != 48u8 then break j end
+            continue(j - 1u64)
+        end
+        let stop1: UInt64 = if stop0 > 0u64 && raw.byte_at(stop0 - 1u64).unwrap_or(0u8) == 46u8 then
+            stop0 - 1u64
+        else
+            stop0
+        end
+        let out: Utf8<0, 256> = slice_u256(raw, 0u64, stop1)
+        if str_eq(out, "-0") then "0" else out end
+    end
+end
+
+export pure fn gcd_u64(a: UInt64, b: UInt64) -> UInt64
+    repeat max_iters 128 with x: UInt64 = a, y: UInt64 = b
+        if y == 0u64 then break x end
+        continue(y, x % y)
+    end
+end
+
+pure fn concat_u128(a: Utf8<0, 128>, b: Utf8<0, 128>) -> Utf8<0, 128>
+    let r: Result<Utf8<0, 128>, Unit> = a.concat(b)
+    match r
+        Ok(v) -> v
+        Err(_) -> a
+    end
+end
+
+export pure fn exact_ratio_string_u64(num_scaled: Int64, count: Int64, decimal_places: Int64) -> RatioOutcome
+    if count <= 0i64 || decimal_places < 0i64 || decimal_places > 6i64 then
+        RatioOutcome { ok: false, exact_ratio: "" }
+    else
+        let scale: UInt64 = pow10_u64_internal(decimal_places)
+        let cu: UInt64 = (count as UInt64)
+        if cu > 18446744073709551615u64 / scale then
+            RatioOutcome { ok: false, exact_ratio: "" }
+        else
+            let denom: UInt64 = cu * scale
+            if num_scaled == 0i64 then
+                RatioOutcome { ok: true, exact_ratio: "0/1" }
+            else
+                let neg: Bool = num_scaled < 0i64
+                let mag: UInt64 = if neg then
+                    if num_scaled == min_int64() then 9223372036854775808u64 else ((-num_scaled) as UInt64) end
+                else
+                    (num_scaled as UInt64)
+                end
+                let g: UInt64 = gcd_u64(mag, denom)
+                let rn: UInt64 = mag / g
+                let rd: UInt64 = denom / g
+                let nstr: Utf8<0, 128> = if neg then concat_u128("-", uint64_to_dec(rn)) else concat_u128("", uint64_to_dec(rn)) end
+                let full: Utf8<0, 128> = concat_u128(nstr, concat_u128("/", uint64_to_dec(rd)))
+                RatioOutcome { ok: true, exact_ratio: full }
+            end
+        end
+    end
+end
+
+export pure fn pow10_is_valid_in_bounds(dp: Int64) -> Bool
+    let r: Pow10Outcome = pow10_int64(dp)
+    r.ok && r.value >= 1i64
+end
+
+export pure fn pow10_value(dp: Int64) -> Int64
+    pow10_int64(dp).value
+end
+
+export pure fn pow10_ok(dp: Int64) -> Bool
+    pow10_int64(dp).ok
+end
+
+export pure fn add_i64_ok(a: Int64, b: Int64) -> Bool
+    add_int64_checked(a, b).ok
+end
+
+export pure fn add_i64_val(a: Int64, b: Int64) -> Int64
+    add_int64_checked(a, b).value
+end
+
+export pure fn add_i64_max_overflows(delta: Int64) -> Bool
+    if delta <= 0i64 then true else !add_int64_checked(max_int64(), delta).ok end
+end
+
+export pure fn add_i64_min_overflows(delta: Int64) -> Bool
+    if delta <= 0i64 then true else !add_int64_checked(min_int64(), -delta).ok end
+end
+
+export pure fn roundtrip_scaled_ok(v: Int64, dp: Int64) -> Bool
+    let s: Utf8<0, 64> = format_scaled_int64(v, dp)
+    let r: ParseDecimalOutcome = parse_scaled_decimal(s, dp)
+    r.ok && r.value == v
+end
+
+export pure fn parse_dec_ok(raw: Utf8<0, 4096>, dp: Int64) -> Bool
+    parse_scaled_decimal(raw, dp).ok
+end
+
+export pure fn parse_dec_val(raw: Utf8<0, 4096>, dp: Int64) -> Int64
+    parse_scaled_decimal(raw, dp).value
+end
+
+export pure fn parse_dec_kind_is(raw: Utf8<0, 4096>, dp: Int64, kind: Utf8<0, 32>) -> Bool
+    let r: ParseDecimalOutcome = parse_scaled_decimal(raw, dp)
+    !r.ok && str_eq(r.err_kind, kind)
+end
+
+export pure fn format_scaled_is(v: Int64, dp: Int64, want: Utf8<0, 64>) -> Bool
+    str_eq(format_scaled_int64(v, dp), want)
+end
+
+export pure fn norm_rat_is(raw: Utf8<0, 256>, want: Utf8<0, 256>) -> Bool
+    str_eq(normalize_rat_decimal_str(raw), want)
+end
+
+export pure fn exact_ratio_is(num_scaled: Int64, count: Int64, dp: Int64, want: Utf8<0, 128>) -> Bool
+    let r: RatioOutcome = exact_ratio_string_u64(num_scaled, count, dp)
+    r.ok && str_eq(r.exact_ratio, want)
+end

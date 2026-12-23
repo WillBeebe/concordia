@@ -1,0 +1,967 @@
+fari 5
+
+export application faridomain
+
+profile
+    name "concordia_domain"
+    max_loop_steps 262144
+    max_alloc_bytes 16777216
+    max_call_depth 24
+end
+
+export record DomainOutcome
+    ok: Bool
+    err_kind: Utf8<0, 64>
+    message: Utf8<0, 512>
+end
+
+export record PayloadOutcome
+    ok: Bool
+    err_kind: Utf8<0, 64>
+    message: Utf8<0, 512>
+    payload: Utf8<0, 65536>
+end
+
+export record StudyInput
+    schema: Utf8<0, 128>
+    study_id: Utf8<0, 512>
+    title: Utf8<0, 2048>
+    metric_name: Utf8<0, 512>
+    value_column: Utf8<0, 512>
+    decimal_places: Int64
+    unit: Utf8<0, 256>
+    min_samples_per_lab: Int64
+    min_labs: Int64
+end
+
+export record SummarySignInput
+    schema: Utf8<0, 128>
+    study_id: Utf8<0, 512>
+    definition_digest: Utf8<0, 256>
+    lab_id: Utf8<0, 512>
+    count: Int64
+    sum_scaled: Int64
+    decimal_places: Int64
+    created_at: Utf8<0, 128>
+    key_id: Utf8<0, 256>
+end
+
+export record KeyringEntryCheck
+    lab_id: Utf8<0, 512>
+    declared_key_id: Utf8<0, 256>
+    computed_key_id: Utf8<0, 256>
+    pub_valid: Bool
+end
+
+export record LocateColumnOutcome
+    ok: Bool
+    err_kind: Utf8<0, 64>
+    message: Utf8<0, 512>
+    col_idx: Int64
+end
+
+export record SampleAccumOutcome
+    ok: Bool
+    err_kind: Utf8<0, 64>
+    message: Utf8<0, 512>
+    next_count: Int64
+    next_sum: Int64
+end
+
+export record AggregateEntryInput
+    schema: Utf8<0, 128>
+    study_id: Utf8<0, 512>
+    definition_digest: Utf8<0, 256>
+    lab_id: Utf8<0, 512>
+    count: Int64
+    sum_scaled: Int64
+    decimal_places: Int64
+    in_keyring: Bool
+    pinned_key_id: Utf8<0, 256>
+    sig_valid: Bool
+    sig_err_kind: Utf8<0, 64>
+    sig_err_msg: Utf8<0, 512>
+end
+
+export record AggregateLabOutput
+    lab_id: Utf8<0, 512>
+    key_id: Utf8<0, 256>
+    count: Int64
+    sum_scaled: Int64
+    sum_decimal: Utf8<0, 64>
+end
+
+export record AggregateCohortOutcome
+    ok: Bool
+    err_kind: Utf8<0, 64>
+    message: Utf8<0, 512>
+    min_labs_required: Int64
+    min_samples_per_lab: Int64
+    lab_count: Int64
+    total_count: Int64
+    total_sum_scaled: Int64
+    total_sum_decimal: Utf8<0, 64>
+    labs: Seq<AggregateLabOutput, 0, 1024>
+end
+
+export pure fn study_schema() -> Utf8<0, 64>
+    "concordia.study/v1"
+end
+
+export pure fn summary_schema() -> Utf8<0, 64>
+    "concordia.summary/v1"
+end
+
+export pure fn keyring_schema() -> Utf8<0, 64>
+    "concordia.keyring/v1"
+end
+
+export pure fn private_key_schema() -> Utf8<0, 64>
+    "concordia.private-key/v1"
+end
+
+export pure fn aggregate_schema() -> Utf8<0, 64>
+    "concordia.aggregate/v1"
+end
+
+export pure fn disclosure_notice() -> Utf8<0, 512>
+    "Exact aggregate release only; no differential privacy noise or formal privacy budget is applied. Small cohorts, outliers, and overlapping queries may still leak individual information."
+end
+
+pure fn min_i64() -> Int64
+    -9223372036854775807i64 - 1i64
+end
+
+pure fn max_i64() -> Int64
+    9223372036854775807i64
+end
+
+pure fn dom_ok() -> DomainOutcome
+    DomainOutcome { ok: true, err_kind: "", message: "" }
+end
+
+pure fn dom_err(kind: Utf8<0, 64>, msg: Utf8<0, 512>) -> DomainOutcome
+    DomainOutcome { ok: false, err_kind: kind, message: msg }
+end
+
+pure fn cat512(a: Utf8<0, 512>, b: Utf8<0, 512>) -> Utf8<0, 512>
+    let r: Result<Utf8<0, 512>, Unit> = a.concat(b)
+    match r Ok(v) -> v Err(_) -> a end
+end
+
+pure fn cat64(a: Utf8<0, 64>, b: Utf8<0, 64>) -> Utf8<0, 64>
+    let r: Result<Utf8<0, 64>, Unit> = a.concat(b)
+    match r Ok(v) -> v Err(_) -> a end
+end
+
+pure fn cat65k(a: Utf8<0, 65536>, b: Utf8<0, 65536>) -> Utf8<0, 65536>
+    let r: Result<Utf8<0, 65536>, Unit> = a.concat(b)
+    match r Ok(v) -> v Err(_) -> a end
+end
+
+pure fn slice65k(s: Utf8<0, 65536>, start: UInt64, stop: UInt64) -> Utf8<0, 65536>
+    let r: Result<Utf8<0, 65536>, Unit> = s.byte_slice(start, stop)
+    match r Ok(v) -> v Err(_) -> "" end
+end
+
+pure fn dec_digit(d: UInt64) -> Utf8<1, 1>
+    match d
+        0u64 -> "0"
+        1u64 -> "1"
+        2u64 -> "2"
+        3u64 -> "3"
+        4u64 -> "4"
+        5u64 -> "5"
+        6u64 -> "6"
+        7u64 -> "7"
+        8u64 -> "8"
+        _ -> "9"
+    end
+end
+
+pure fn hex_lower_nib(v: UInt64) -> Utf8<1, 1>
+    match v
+        0u64 -> "0"
+        1u64 -> "1"
+        2u64 -> "2"
+        3u64 -> "3"
+        4u64 -> "4"
+        5u64 -> "5"
+        6u64 -> "6"
+        7u64 -> "7"
+        8u64 -> "8"
+        9u64 -> "9"
+        10u64 -> "a"
+        11u64 -> "b"
+        12u64 -> "c"
+        13u64 -> "d"
+        14u64 -> "e"
+        _ -> "f"
+    end
+end
+
+pure fn hex_byte_u00(b: UInt8) -> Utf8<0, 64>
+    let v: UInt64 = (b as UInt64)
+    let hi: Utf8<1, 1> = hex_lower_nib((v / 16u64) % 16u64)
+    let lo: Utf8<1, 1> = hex_lower_nib(v % 16u64)
+    cat64("\\u00", cat64(hi, lo))
+end
+
+pure fn u64_to_dec(v: UInt64) -> Utf8<0, 64>
+    if v == 0u64 then
+        "0"
+    else
+        repeat max_iters 24 with cur: UInt64 = v, acc: Utf8<0, 64> = ""
+            if cur == 0u64 then break acc end
+            continue(cur / 10u64, cat64(dec_digit(cur % 10u64), acc))
+        end
+    end
+end
+
+pure fn i64_to_dec(v: Int64) -> Utf8<0, 64>
+    if v == 0i64 then
+        "0"
+    else
+        if v < 0i64 then
+            let mag: UInt64 = if v == min_i64() then 9223372036854775808u64 else ((-v) as UInt64) end
+            cat64("-", u64_to_dec(mag))
+        else
+            u64_to_dec(v as UInt64)
+        end
+    end
+end
+
+pure fn pow10_u64_val(dp: Int64) -> UInt64
+    match dp
+        0i64 -> 1u64
+        1i64 -> 10u64
+        2i64 -> 100u64
+        3i64 -> 1000u64
+        4i64 -> 10000u64
+        5i64 -> 100000u64
+        _ -> 1000000u64
+    end
+end
+
+pure fn format_scaled_val(v: Int64, decimal_places: Int64) -> Utf8<0, 64>
+    if decimal_places <= 0i64 then
+        i64_to_dec(v)
+    else
+        let dp: Int64 = if decimal_places > 6i64 then 6i64 else decimal_places end
+        let neg: Bool = v < 0i64
+        let mag: UInt64 = if neg then
+            if v == min_i64() then 9223372036854775808u64 else ((-v) as UInt64) end
+        else
+            (v as UInt64)
+        end
+        let scale: UInt64 = pow10_u64_val(dp)
+        let whole: UInt64 = mag / scale
+        let rem: UInt64 = mag % scale
+        let rstr: Utf8<0, 64> = u64_to_dec(rem)
+        let rlen: UInt64 = rstr.byte_len()
+        let pad_n: UInt64 = if (dp as UInt64) > rlen then (dp as UInt64) - rlen else 0u64 end
+        let zeros: Utf8<0, 64> = repeat max_iters 8 with k: UInt64 = 0u64, zs: Utf8<0, 64> = ""
+            if k >= pad_n then break zs end
+            continue(k + 1u64, cat64(zs, "0"))
+        end
+        let body: Utf8<0, 64> = cat64(u64_to_dec(whole), cat64(".", cat64(zeros, rstr)))
+        if neg then cat64("-", body) else body end
+    end
+end
+
+pure fn is_ascii_space(b: UInt8) -> Bool
+    b == 32u8 || (b >= 9u8 && b <= 13u8)
+end
+
+pure fn ws_len_forward(s: Utf8<0, 4096>, pos: UInt64, limit: UInt64) -> UInt64
+    let b0: UInt8 = s.byte_at(pos).unwrap_or(0u8)
+    if is_ascii_space(b0) then
+        1u64
+    else
+        if b0 == 194u8 && pos + 1u64 < limit then
+            let b1: UInt8 = s.byte_at(pos + 1u64).unwrap_or(0u8)
+            if b1 == 133u8 || b1 == 160u8 then 2u64 else 0u64 end
+        else
+            if b0 == 225u8 && pos + 2u64 < limit then
+                let b1: UInt8 = s.byte_at(pos + 1u64).unwrap_or(0u8)
+                let b2: UInt8 = s.byte_at(pos + 2u64).unwrap_or(0u8)
+                if b1 == 154u8 && b2 == 128u8 then 3u64 else 0u64 end
+            else
+                if b0 == 226u8 && pos + 2u64 < limit then
+                    let b1: UInt8 = s.byte_at(pos + 1u64).unwrap_or(0u8)
+                    let b2: UInt8 = s.byte_at(pos + 2u64).unwrap_or(0u8)
+                    if b1 == 128u8 && ((b2 >= 128u8 && b2 <= 138u8) || b2 == 168u8 || b2 == 169u8 || b2 == 175u8) then
+                        3u64
+                    else
+                        if b1 == 129u8 && b2 == 159u8 then 3u64 else 0u64 end
+                    end
+                else
+                    if b0 == 227u8 && pos + 2u64 < limit then
+                        let b1: UInt8 = s.byte_at(pos + 1u64).unwrap_or(0u8)
+                        let b2: UInt8 = s.byte_at(pos + 2u64).unwrap_or(0u8)
+                        if b1 == 128u8 && b2 == 128u8 then 3u64 else 0u64 end
+                    else
+                        0u64
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn has_edge_whitespace(s: Utf8<0, 4096>) -> Bool
+    let n: UInt64 = s.byte_len()
+    if n == 0u64 then
+        false
+    else
+        if ws_len_forward(s, 0u64, n) > 0u64 then
+            true
+        else
+            if is_ascii_space(s.byte_at(n - 1u64).unwrap_or(0u8)) then
+                true
+            else
+                if n >= 2u64 && ws_len_forward(s, n - 2u64, n) == 2u64 then
+                    true
+                else
+                    n >= 3u64 && ws_len_forward(s, n - 3u64, n) == 3u64
+                end
+            end
+        end
+    end
+end
+
+export pure fn validate_non_empty_trimmed(field: Utf8<0, 64>, value: Utf8<0, 4096>) -> DomainOutcome
+    if value.byte_len() == 0u64 then
+        dom_err("invalid_field", cat512(field, " must not be empty"))
+    else
+        if has_edge_whitespace(value) then
+            dom_err("invalid_field", cat512(field, " must not have leading or trailing whitespace"))
+        else
+            dom_ok()
+        end
+    end
+end
+
+pure fn is_ident_byte(b: UInt8) -> Bool
+    (b >= 97u8 && b <= 122u8) || (b >= 65u8 && b <= 90u8) || (b >= 48u8 && b <= 57u8) || b == 45u8 || b == 95u8 || b == 46u8
+end
+
+export pure fn validate_identifier(field: Utf8<0, 64>, value: Utf8<0, 512>) -> DomainOutcome
+    let trimmed: DomainOutcome = validate_non_empty_trimmed(field, value)
+    if !trimmed.ok then
+        trimmed
+    else
+        let n: UInt64 = value.byte_len()
+        repeat max_iters 513 with i: UInt64 = 0u64
+            if i >= n then break dom_ok() end
+            let b: UInt8 = value.byte_at(i).unwrap_or(0u8)
+            if !is_ident_byte(b) then
+                break dom_err("invalid_id", cat512(field, " contains invalid character"))
+            end
+            continue(i + 1u64)
+        end
+    end
+end
+
+export pure fn validate_study(s: StudyInput) -> DomainOutcome
+    if !str_eq(s.schema, "concordia.study/v1") then
+        dom_err("invalid_study", "schema must be \"concordia.study/v1\"")
+    else
+        let vid: DomainOutcome = validate_identifier("study_id", s.study_id)
+        if !vid.ok then
+            dom_err("invalid_study", vid.message)
+        else
+            let vm: DomainOutcome = validate_non_empty_trimmed("metric_name", s.metric_name)
+            if !vm.ok then
+                dom_err("invalid_study", vm.message)
+            else
+                let vc: DomainOutcome = validate_non_empty_trimmed("value_column", s.value_column)
+                if !vc.ok then
+                    dom_err("invalid_study", vc.message)
+                else
+                    if s.decimal_places < 0i64 || s.decimal_places > 6i64 then
+                        dom_err("invalid_study", "decimal_places must be in [0, 6]")
+                    else
+                        if s.min_samples_per_lab < 1i64 then
+                            dom_err("invalid_study", "min_samples_per_lab must be >= 1")
+                        else
+                            if s.min_labs < 1i64 then
+                                dom_err("invalid_study", "min_labs must be >= 1")
+                            else
+                                dom_ok()
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# Go encoding/json compatible string quoting: escapes ", \, <, >, &, control bytes, U+2028, U+2029.
+pure fn needs_go_json_esc(s: Utf8<0, 4096>, pos: UInt64, n: UInt64) -> Bool
+    let b: UInt8 = s.byte_at(pos).unwrap_or(0u8)
+    if b == 34u8 || b == 92u8 || b == 60u8 || b == 62u8 || b == 38u8 || b < 32u8 then
+        true
+    else
+        b == 226u8 && pos + 2u64 < n && s.byte_at(pos + 1u64).unwrap_or(0u8) == 128u8 && (s.byte_at(pos + 2u64).unwrap_or(0u8) == 168u8 || s.byte_at(pos + 2u64).unwrap_or(0u8) == 169u8)
+    end
+end
+
+pure fn go_json_esc_token(s: Utf8<0, 4096>, pos: UInt64, n: UInt64) -> (UInt64, Utf8<0, 64>)
+    let b: UInt8 = s.byte_at(pos).unwrap_or(0u8)
+    match b
+        34u8 -> (1u64, "\\\"")
+        92u8 -> (1u64, "\\\\")
+        8u8 -> (1u64, "\\b")
+        12u8 -> (1u64, "\\f")
+        10u8 -> (1u64, "\\n")
+        13u8 -> (1u64, "\\r")
+        9u8 -> (1u64, "\\t")
+        60u8 -> (1u64, "\\u003c")
+        62u8 -> (1u64, "\\u003e")
+        38u8 -> (1u64, "\\u0026")
+        _ -> if b < 32u8 then
+                (1u64, hex_byte_u00(b))
+            else
+                let b2: UInt8 = if pos + 2u64 < n then s.byte_at(pos + 2u64).unwrap_or(0u8) else 0u8 end
+                if b2 == 168u8 then (3u64, "\\u2028") else (3u64, "\\u2029") end
+            end
+    end
+end
+
+pure fn quote_go_json_string(s: Utf8<0, 4096>) -> Utf8<0, 65536>
+    let n: UInt64 = s.byte_len()
+    let esc_pos: UInt64 = repeat max_iters 4097 with i: UInt64 = 0u64
+        if i >= n then break i end
+        if needs_go_json_esc(s, i, n) then break i end
+        continue(i + 1u64)
+    end
+    if esc_pos == n then
+        cat65k("\"", cat65k(s, "\""))
+    else
+        let init_acc: Utf8<0, 65536> = cat65k("\"", slice65k(s, 0u64, esc_pos))
+        repeat max_iters 4097 with i: UInt64 = esc_pos, seg: UInt64 = esc_pos, acc: Utf8<0, 65536> = init_acc
+            if i >= n then
+                let tail: Utf8<0, 65536> = slice65k(s, seg, i)
+                break cat65k(cat65k(acc, tail), "\"")
+            end
+            let nx: (UInt64, UInt64, Utf8<0, 65536>) = if needs_go_json_esc(s, i, n) then
+                let chunk: Utf8<0, 65536> = slice65k(s, seg, i)
+                let tok: (UInt64, Utf8<0, 64>) = go_json_esc_token(s, i, n)
+                let nxt_acc: Utf8<0, 65536> = cat65k(cat65k(acc, chunk), tok.1)
+                let nxt_i: UInt64 = i + tok.0
+                (nxt_i, nxt_i, nxt_acc)
+            else
+                (i + 1u64, seg, acc)
+            end
+            continue(nx.0, nx.1, nx.2)
+        end
+    end
+end
+
+pure fn json_kv_str(k: Utf8<0, 64>, v: Utf8<0, 4096>) -> Utf8<0, 65536>
+    cat65k(cat65k("\"", cat65k(k, "\":")), quote_go_json_string(v))
+end
+
+pure fn json_kv_i64(k: Utf8<0, 64>, v: Int64) -> Utf8<0, 65536>
+    cat65k(cat65k("\"", cat65k(k, "\":")), i64_to_dec(v))
+end
+
+export pure fn canonical_study_preimage(s: StudyInput) -> PayloadOutcome
+    let vs: DomainOutcome = validate_study(s)
+    if !vs.ok then
+        PayloadOutcome { ok: false, err_kind: vs.err_kind, message: vs.message, payload: "" }
+    else
+        let j0: Utf8<0, 65536> = cat65k("concordia:study-digest:v1\n{", json_kv_str("schema", s.schema))
+        let j1: Utf8<0, 65536> = cat65k(j0, cat65k(",", json_kv_str("study_id", s.study_id)))
+        let j2: Utf8<0, 65536> = cat65k(j1, cat65k(",", json_kv_str("title", s.title)))
+        let j3: Utf8<0, 65536> = cat65k(j2, cat65k(",", json_kv_str("metric_name", s.metric_name)))
+        let j4: Utf8<0, 65536> = cat65k(j3, cat65k(",", json_kv_str("value_column", s.value_column)))
+        let j5: Utf8<0, 65536> = cat65k(j4, cat65k(",", json_kv_i64("decimal_places", s.decimal_places)))
+        let j6: Utf8<0, 65536> = cat65k(j5, cat65k(",", json_kv_str("unit", s.unit)))
+        let j7: Utf8<0, 65536> = cat65k(j6, cat65k(",", json_kv_i64("min_samples_per_lab", s.min_samples_per_lab)))
+        let j8: Utf8<0, 65536> = cat65k(j7, cat65k(",", json_kv_i64("min_labs", s.min_labs)))
+        PayloadOutcome { ok: true, err_kind: "", message: "", payload: cat65k(j8, "}") }
+    end
+end
+
+export pure fn canonical_summary_signing_payload(s: SummarySignInput) -> PayloadOutcome
+    let j0: Utf8<0, 65536> = cat65k("concordia:summary-sign:v1\n{", json_kv_str("schema", s.schema))
+    let j1: Utf8<0, 65536> = cat65k(j0, cat65k(",", json_kv_str("study_id", s.study_id)))
+    let j2: Utf8<0, 65536> = cat65k(j1, cat65k(",", json_kv_str("definition_digest", s.definition_digest)))
+    let j3: Utf8<0, 65536> = cat65k(j2, cat65k(",", json_kv_str("lab_id", s.lab_id)))
+    let j4: Utf8<0, 65536> = cat65k(j3, cat65k(",", json_kv_i64("count", s.count)))
+    let j5: Utf8<0, 65536> = cat65k(j4, cat65k(",", json_kv_i64("sum_scaled", s.sum_scaled)))
+    let j6: Utf8<0, 65536> = cat65k(j5, cat65k(",", json_kv_i64("decimal_places", s.decimal_places)))
+    let j7: Utf8<0, 65536> = cat65k(j6, cat65k(",", json_kv_str("created_at", s.created_at)))
+    let j8: Utf8<0, 65536> = cat65k(j7, cat65k(",", json_kv_str("key_id", s.key_id)))
+    PayloadOutcome { ok: true, err_kind: "", message: "", payload: cat65k(j8, "}") }
+end
+
+export pure fn validate_summary_verify_envelope(schema: Utf8<0, 128>, lab_id: Utf8<0, 512>, expected_key_id: Utf8<0, 256>, key_id: Utf8<0, 256>, signature: Utf8<0, 512>) -> DomainOutcome
+    if !str_eq(schema, "concordia.summary/v1") then
+        dom_err("invalid_summary", "schema must be \"concordia.summary/v1\"")
+    else
+        if key_id.byte_len() > 0u64 && !str_eq(key_id, expected_key_id) then
+            dom_err("invalid_signature", cat512("key_id does not match pinned key for lab ", lab_id))
+        else
+            if signature.byte_len() == 0u64 then
+                dom_err("invalid_signature", cat512("empty signature for lab ", lab_id))
+            else
+                dom_ok()
+            end
+        end
+    end
+end
+
+export pure fn validate_private_key_envelope(schema: Utf8<0, 128>, lab_id: Utf8<0, 512>) -> DomainOutcome
+    if !str_eq(schema, "concordia.private-key/v1") then
+        dom_err("invalid_key", "schema must be \"concordia.private-key/v1\"")
+    else
+        let vid: DomainOutcome = validate_identifier("lab_id", lab_id)
+        if !vid.ok then
+            dom_err("invalid_key", vid.message)
+        else
+            dom_ok()
+        end
+    end
+end
+
+export pure fn validate_private_key_binding(declared_key_id: Utf8<0, 256>, derived_key_id: Utf8<0, 256>) -> DomainOutcome
+    if declared_key_id.byte_len() > 0u64 && !str_eq(declared_key_id, derived_key_id) then
+        dom_err("invalid_key", "key_id does not match derived public key")
+    else
+        dom_ok()
+    end
+end
+
+pure fn add_lab_id_1024(s: Set<Utf8<0, 512>, 1024>, k: Utf8<0, 512>) -> Set<Utf8<0, 512>, 1024>
+    let r: Result<Set<Utf8<0, 512>, 1024>, Unit> = s.add(k)
+    match r Ok(v) -> v Err(_) -> s end
+end
+
+pure fn put_pub_map_1024(m: Map<Utf8<0, 256>, Utf8<0, 512>, 1024>, k: Utf8<0, 256>, v: Utf8<0, 512>) -> Map<Utf8<0, 256>, Utf8<0, 512>, 1024>
+    let r: Result<Map<Utf8<0, 256>, Utf8<0, 512>, 1024>, Unit> = m.put(k, v)
+    match r Ok(nx) -> nx Err(_) -> m end
+end
+
+pure fn append_agg_lab_1024(xs: Seq<AggregateLabOutput, 0, 1024>, item: AggregateLabOutput) -> Seq<AggregateLabOutput, 0, 1024>
+    let r: Result<Seq<AggregateLabOutput, 0, 1024>, Unit> = xs.append(item)
+    match r Ok(nx) -> nx Err(_) -> xs end
+end
+
+export pure fn validate_keyring_entries(schema: Utf8<0, 128>, entries: Seq<KeyringEntryCheck, 0, 1024>) -> DomainOutcome
+    if !str_eq(schema, "concordia.keyring/v1") then
+        dom_err("invalid_keyring", "schema must be \"concordia.keyring/v1\"")
+    else
+        if entries.len() == 0u64 then
+            dom_err("invalid_keyring", "keyring must pin at least one lab")
+        else
+            let labs0: Set<Utf8<0, 512>, 1024> = set_new<Utf8<0, 512>, 1024>()
+            let pubs0: Map<Utf8<0, 256>, Utf8<0, 512>, 1024> = map_new<Utf8<0, 256>, Utf8<0, 512>, 1024>()
+            let res: (DomainOutcome, Set<Utf8<0, 512>, 1024>, Map<Utf8<0, 256>, Utf8<0, 512>, 1024>) = fold entries init (dom_ok(), labs0, pubs0) max_steps 1024 |acc, entry|
+                if !acc.0.ok then
+                    fold_break(acc)
+                else
+                    let vid: DomainOutcome = validate_identifier("lab_id", entry.lab_id)
+                    if !vid.ok then
+                        fold_break((dom_err("invalid_keyring", vid.message), acc.1, acc.2))
+                    else
+                        if acc.1.has(entry.lab_id) then
+                            fold_break((dom_err("invalid_keyring", cat512("duplicate lab_id in keyring: ", entry.lab_id)), acc.1, acc.2))
+                        else
+                            if !entry.pub_valid then
+                                fold_break((dom_err("invalid_keyring", cat512("invalid Ed25519 public key for lab ", entry.lab_id)), acc.1, acc.2))
+                            else
+                                if entry.declared_key_id.byte_len() > 0u64 && !str_eq(entry.declared_key_id, entry.computed_key_id) then
+                                    fold_break((dom_err("invalid_keyring", cat512("key_id mismatch for lab ", entry.lab_id)), acc.1, acc.2))
+                                else
+                                    if acc.2.has(entry.computed_key_id) then
+                                        let prev: Utf8<0, 512> = acc.2.get(entry.computed_key_id).unwrap_or("")
+                                        fold_break((dom_err("invalid_keyring", cat512(cat512("labs ", prev), cat512(" and ", cat512(entry.lab_id, " share identical public key")))), acc.1, acc.2))
+                                    else
+                                        let labs1: Set<Utf8<0, 512>, 1024> = add_lab_id_1024(acc.1, entry.lab_id)
+                                        let pubs1: Map<Utf8<0, 256>, Utf8<0, 512>, 1024> = put_pub_map_1024(acc.2, entry.computed_key_id, entry.lab_id)
+                                        fold_continue((dom_ok(), labs1, pubs1))
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            res.0
+        end
+    end
+end
+
+export pure fn prepare_summarize_inputs(reader_non_nil: Bool, study: StudyInput, lab_id: Utf8<0, 512>, priv_valid: Bool) -> DomainOutcome
+    if !reader_non_nil then
+        dom_err("invalid_csv", "nil CSV reader")
+    else
+        let vs: DomainOutcome = validate_study(study)
+        if !vs.ok then
+            vs
+        else
+            let vid: DomainOutcome = validate_identifier("lab_id", lab_id)
+            if !vid.ok then
+                dom_err("invalid_summary", vid.message)
+            else
+                if !priv_valid then
+                    dom_err("invalid_key", "expected 64-byte Ed25519 private key")
+                else
+                    dom_ok()
+                end
+            end
+        end
+    end
+end
+
+export pure fn locate_csv_value_column(header: Seq<Utf8<0, 512>, 0, 1024>, target_col: Utf8<0, 512>) -> LocateColumnOutcome
+    if header.len() == 0u64 then
+        LocateColumnOutcome { ok: false, err_kind: "invalid_csv", message: "empty header row", col_idx: -1i64 }
+    else
+        let scan: (Bool, Int64, Int64) = fold header init (false, -1i64, 0i64) max_steps 1024 |acc, col|
+            if acc.0 then
+                fold_break(acc)
+            else
+                if str_eq(col, target_col) then
+                    if acc.1 >= 0i64 then
+                        fold_break((true, acc.1, acc.2))
+                    else
+                        fold_continue((false, acc.2, acc.2 + 1i64))
+                    end
+                else
+                    fold_continue((false, acc.1, acc.2 + 1i64))
+                end
+            end
+        end
+        if scan.0 then
+            LocateColumnOutcome { ok: false, err_kind: "invalid_csv", message: cat512("duplicate column in CSV header: ", target_col), col_idx: -1i64 }
+        else
+            if scan.1 < 0i64 then
+                LocateColumnOutcome { ok: false, err_kind: "invalid_csv", message: cat512("target column not found in CSV header: ", target_col), col_idx: -1i64 }
+            else
+                LocateColumnOutcome { ok: true, err_kind: "", message: "", col_idx: scan.1 }
+            end
+        end
+    end
+end
+
+pure fn checked_add_i64(a: Int64, b: Int64) -> (Bool, Int64)
+    if b > 0i64 && a > max_i64() - b then
+        (false, 0i64)
+    else
+        if b < 0i64 && a < min_i64() - b then
+            (false, 0i64)
+        else
+            (true, a + b)
+        end
+    end
+end
+
+export pure fn accumulate_sample_step(count: Int64, sum_scaled: Int64, sample_val: Int64, row_num: Int64) -> SampleAccumOutcome
+    let c: (Bool, Int64) = checked_add_i64(count, 1i64)
+    if !c.0 then
+        SampleAccumOutcome {
+            ok: false,
+            err_kind: "overflow",
+            message: cat512("local sample count overflow at row ", i64_to_dec(row_num)),
+            next_count: 0i64,
+            next_sum: 0i64
+        }
+    else
+        let s: (Bool, Int64) = checked_add_i64(sum_scaled, sample_val)
+        if !s.0 then
+            SampleAccumOutcome {
+                ok: false,
+                err_kind: "overflow",
+                message: cat512("local sum overflow at row ", i64_to_dec(row_num)),
+                next_count: 0i64,
+                next_sum: 0i64
+            }
+        else
+            SampleAccumOutcome { ok: true, err_kind: "", message: "", next_count: c.1, next_sum: s.1 }
+        end
+    end
+end
+
+export pure fn finalize_sample_count(count: Int64, min_samples_per_lab: Int64) -> DomainOutcome
+    if count < min_samples_per_lab then
+        dom_err("sample_too_small", cat512(cat512("local sample count ", i64_to_dec(count)), cat512(" is below study minimum ", i64_to_dec(min_samples_per_lab))))
+    else
+        dom_ok()
+    end
+end
+
+export pure fn verify_summary_cohort_entry(
+    study_id: Utf8<0, 512>,
+    expected_digest: Utf8<0, 256>,
+    study_decimal_places: Int64,
+    effective_min_samples: Int64,
+    e: AggregateEntryInput
+) -> DomainOutcome
+    if !str_eq(e.schema, "concordia.summary/v1") then
+        dom_err("invalid_summary", "summary schema must be \"concordia.summary/v1\"")
+    else
+        let vid: DomainOutcome = validate_identifier("lab_id", e.lab_id)
+        if !vid.ok then
+            dom_err("invalid_summary", vid.message)
+        else
+            if !e.in_keyring then
+                dom_err("unknown_lab", cat512("lab not pinned in keyring: ", e.lab_id))
+            else
+                if !e.sig_valid then
+                    let k: Utf8<0, 64> = if e.sig_err_kind.byte_len() > 0u64 then e.sig_err_kind else "invalid_signature" end
+                    let m: Utf8<0, 512> = if e.sig_err_msg.byte_len() > 0u64 then e.sig_err_msg else cat512("signature verification failed for lab ", e.lab_id) end
+                    dom_err(k, m)
+                else
+                    if !str_eq(e.study_id, study_id) || !str_eq(e.definition_digest, expected_digest) || e.decimal_places != study_decimal_places then
+                        dom_err("incompatible_definition", cat512("summary does not match study definition for lab ", e.lab_id))
+                    else
+                        if e.count <= 0i64 || e.count < effective_min_samples then
+                            dom_err("sample_too_small", cat512(cat512("lab ", e.lab_id), cat512(" count ", cat512(i64_to_dec(e.count), cat512(" is below required minimum ", i64_to_dec(effective_min_samples))))))
+                        else
+                            dom_ok()
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+pure fn cmp_str_512(a: Utf8<0, 512>, b: Utf8<0, 512>) -> Int8
+    let la: UInt64 = a.byte_len()
+    let lb: UInt64 = b.byte_len()
+    let lim: UInt64 = if la < lb then la else lb end
+    repeat max_iters 513 with i: UInt64 = 0u64
+        if i >= lim then
+            if la < lb then break -1i8 else if la > lb then break 1i8 else break 0i8 end end
+        end
+        let ba: UInt8 = a.byte_at(i).unwrap_or(0u8)
+        let bb: UInt8 = b.byte_at(i).unwrap_or(0u8)
+        if ba < bb then break -1i8 end
+        if ba > bb then break 1i8 end
+        continue(i + 1u64)
+    end
+end
+
+pure fn cmp_agg_lab(a: AggregateLabOutput, b: AggregateLabOutput) -> Int8
+    cmp_str_512(a.lab_id, b.lab_id)
+end
+
+pure fn agg_err(kind: Utf8<0, 64>, msg: Utf8<0, 512>) -> AggregateCohortOutcome
+    AggregateCohortOutcome {
+        ok: false,
+        err_kind: kind,
+        message: msg,
+        min_labs_required: 0i64,
+        min_samples_per_lab: 0i64,
+        lab_count: 0i64,
+        total_count: 0i64,
+        total_sum_scaled: 0i64,
+        total_sum_decimal: "",
+        labs: [; cap 1024]
+    }
+end
+
+export pure fn aggregate_cohort(
+    study: StudyInput,
+    expected_digest: Utf8<0, 256>,
+    opt_min_labs: Int64,
+    opt_min_samples: Int64,
+    entries: Seq<AggregateEntryInput, 0, 1024>
+) -> AggregateCohortOutcome
+    let vs: DomainOutcome = validate_study(study)
+    if !vs.ok then
+        agg_err(vs.err_kind, vs.message)
+    else
+        if opt_min_labs < 0i64 then
+            agg_err("invalid_study", "min_labs override cannot be negative")
+        else
+            if opt_min_samples < 0i64 then
+                agg_err("invalid_study", "min_samples_per_lab override cannot be negative")
+            else
+                let eff_labs: Int64 = if opt_min_labs > study.min_labs then opt_min_labs else study.min_labs end
+                let eff_samples: Int64 = if opt_min_samples > study.min_samples_per_lab then opt_min_samples else study.min_samples_per_lab end
+                let seen0: Set<Utf8<0, 512>, 1024> = set_new<Utf8<0, 512>, 1024>()
+                let out0: Seq<AggregateLabOutput, 0, 1024> = [; cap 1024]
+                let st: (DomainOutcome, Set<Utf8<0, 512>, 1024>, Int64, Int64, Seq<AggregateLabOutput, 0, 1024>) = fold entries init (dom_ok(), seen0, 0i64, 0i64, out0) max_steps 1024 |acc, entry|
+                    if !acc.0.ok then
+                        fold_break(acc)
+                    else
+                        let vid: DomainOutcome = validate_identifier("lab_id", entry.lab_id)
+                        if !vid.ok then
+                            fold_break((dom_err("invalid_summary", vid.message), acc.1, acc.2, acc.3, acc.4))
+                        else
+                            if acc.1.has(entry.lab_id) then
+                                fold_break((dom_err("duplicate_lab", cat512("duplicate lab submitted: ", entry.lab_id)), acc.1, acc.2, acc.3, acc.4))
+                            else
+                                let seen1: Set<Utf8<0, 512>, 1024> = add_lab_id_1024(acc.1, entry.lab_id)
+                                let ve: DomainOutcome = verify_summary_cohort_entry(study.study_id, expected_digest, study.decimal_places, eff_samples, entry)
+                                if !ve.ok then
+                                    fold_break((ve, seen1, acc.2, acc.3, acc.4))
+                                else
+                                    let nc: (Bool, Int64) = checked_add_i64(acc.2, entry.count)
+                                    if !nc.0 then
+                                        fold_break((dom_err("overflow", cat512("aggregate count overflow adding lab ", entry.lab_id)), seen1, acc.2, acc.3, acc.4))
+                                    else
+                                        let ns: (Bool, Int64) = checked_add_i64(acc.3, entry.sum_scaled)
+                                        if !ns.0 then
+                                            fold_break((dom_err("overflow", cat512("aggregate sum overflow adding lab ", entry.lab_id)), seen1, acc.2, acc.3, acc.4))
+                                        else
+                                            let contrib: AggregateLabOutput = AggregateLabOutput {
+                                                lab_id: entry.lab_id,
+                                                key_id: entry.pinned_key_id,
+                                                count: entry.count,
+                                                sum_scaled: entry.sum_scaled,
+                                                sum_decimal: format_scaled_val(entry.sum_scaled, study.decimal_places)
+                                            }
+                                            let xs1: Seq<AggregateLabOutput, 0, 1024> = append_agg_lab_1024(acc.4, contrib)
+                                            fold_continue((dom_ok(), seen1, nc.1, ns.1, xs1))
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                if !st.0.ok then
+                    agg_err(st.0.err_kind, st.0.message)
+                else
+                    let lab_n: Int64 = (st.4.len() as Int64)
+                    if lab_n < eff_labs then
+                        agg_err("too_few_labs", cat512(cat512("received ", i64_to_dec(lab_n)), cat512(" distinct labs, require at least ", i64_to_dec(eff_labs))))
+                    else
+                        let sorted_labs: Seq<AggregateLabOutput, 0, 1024> = st.4.sort(cmp_agg_lab)
+                        AggregateCohortOutcome {
+                            ok: true,
+                            err_kind: "",
+                            message: "",
+                            min_labs_required: eff_labs,
+                            min_samples_per_lab: eff_samples,
+                            lab_count: lab_n,
+                            total_count: st.2,
+                            total_sum_scaled: st.3,
+                            total_sum_decimal: format_scaled_val(st.3, study.decimal_places),
+                            labs: sorted_labs
+                        }
+                    end
+                end
+            end
+        end
+    end
+end
+
+# Pure spec helpers for faric test invariants and scenarios
+export pure fn valid_id_ok(v: Utf8<0, 512>) -> Bool
+    validate_identifier("id", v).ok
+end
+
+export pure fn valid_study_sample_ok(min_samples: Int64, min_labs: Int64) -> Bool
+    validate_study(StudyInput {
+        schema: "concordia.study/v1",
+        study_id: "study-1",
+        title: "Sample",
+        metric_name: "score",
+        value_column: "score",
+        decimal_places: 2i64,
+        unit: "pts",
+        min_samples_per_lab: min_samples,
+        min_labs: min_labs
+    }).ok
+end
+
+export pure fn sample_accum_overflow_detected() -> Bool
+    let r: SampleAccumOutcome = accumulate_sample_step(1i64, 9223372036854775807i64, 1i64, 2i64)
+    !r.ok && str_eq(r.err_kind, "overflow")
+end
+
+pure fn append_entry2(a: AggregateEntryInput, b: AggregateEntryInput) -> Seq<AggregateEntryInput, 0, 1024>
+    let s0: Seq<AggregateEntryInput, 0, 1024> = [; cap 1024]
+    let r1: Result<Seq<AggregateEntryInput, 0, 1024>, Unit> = s0.append(a)
+    let s1: Seq<AggregateEntryInput, 0, 1024> = match r1 Ok(xs) -> xs Err(_) -> s0 end
+    let r2: Result<Seq<AggregateEntryInput, 0, 1024>, Unit> = s1.append(b)
+    match r2 Ok(xs) -> xs Err(_) -> s1 end
+end
+
+export pure fn cohort_duplicate_lab_rejected() -> Bool
+    let s: StudyInput = StudyInput {
+        schema: "concordia.study/v1",
+        study_id: "s1",
+        title: "",
+        metric_name: "m",
+        value_column: "v",
+        decimal_places: 2i64,
+        unit: "",
+        min_samples_per_lab: 2i64,
+        min_labs: 2i64
+    }
+    let e: AggregateEntryInput = AggregateEntryInput {
+        schema: "concordia.summary/v1",
+        study_id: "s1",
+        definition_digest: "sha256:abc",
+        lab_id: "lab-a",
+        count: 3i64,
+        sum_scaled: 100i64,
+        decimal_places: 2i64,
+        in_keyring: true,
+        pinned_key_id: "ed25519:1111",
+        sig_valid: true,
+        sig_err_kind: "",
+        sig_err_msg: ""
+    }
+    let r: AggregateCohortOutcome = aggregate_cohort(s, "sha256:abc", 0i64, 0i64, append_entry2(e, e))
+    !r.ok && str_eq(r.err_kind, "duplicate_lab")
+end
+
+export pure fn cohort_two_labs_sorted_ok() -> Bool
+    let s: StudyInput = StudyInput {
+        schema: "concordia.study/v1",
+        study_id: "s1",
+        title: "",
+        metric_name: "m",
+        value_column: "v",
+        decimal_places: 2i64,
+        unit: "",
+        min_samples_per_lab: 2i64,
+        min_labs: 2i64
+    }
+    let eb: AggregateEntryInput = AggregateEntryInput {
+        schema: "concordia.summary/v1",
+        study_id: "s1",
+        definition_digest: "sha256:abc",
+        lab_id: "lab-b",
+        count: 4i64,
+        sum_scaled: 2000i64,
+        decimal_places: 2i64,
+        in_keyring: true,
+        pinned_key_id: "ed25519:2222",
+        sig_valid: true,
+        sig_err_kind: "",
+        sig_err_msg: ""
+    }
+    let ea: AggregateEntryInput = AggregateEntryInput {
+        schema: "concordia.summary/v1",
+        study_id: "s1",
+        definition_digest: "sha256:abc",
+        lab_id: "lab-a",
+        count: 2i64,
+        sum_scaled: 1000i64,
+        decimal_places: 2i64,
+        in_keyring: true,
+        pinned_key_id: "ed25519:1111",
+        sig_valid: true,
+        sig_err_kind: "",
+        sig_err_msg: ""
+    }
+    let r: AggregateCohortOutcome = aggregate_cohort(s, "sha256:abc", 0i64, 0i64, append_entry2(eb, ea))
+    r.ok && r.lab_count == 2i64 && r.total_count == 6i64 && r.total_sum_scaled == 3000i64 && str_eq(r.total_sum_decimal, "30.00")
+end
+
+export pure fn finalize_threshold_respected(count: Int64) -> Bool
+    let ok_res: DomainOutcome = finalize_sample_count(count, 3i64)
+    if count >= 3i64 then ok_res.ok else !ok_res.ok && str_eq(ok_res.err_kind, "sample_too_small") end
+end

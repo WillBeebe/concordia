@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"time"
+
+	"github.com/WillBeebe/concordia/internal/faridomain"
 )
 
 // SummarizeOptions configures local CSV analysis.
@@ -20,18 +22,16 @@ type SummarizeOptions struct {
 // and returns a signed LabSummary. Raw rows are never retained in the summary or
 // echoed in error messages.
 func SummarizeCSV(r io.Reader, study StudyDefinition, labID string, priv ed25519.PrivateKey, opts SummarizeOptions) (LabSummary, error) {
-	if r == nil {
-		return LabSummary{}, fmt.Errorf("%w: nil CSV reader", ErrInvalidCSV)
+	prep, err := faridomain.TryPrepareSummarizeInputs(r != nil, study.toFariInput(), labID, len(priv) == ed25519.PrivateKeySize)
+	if err != nil {
+		return LabSummary{}, fmt.Errorf("%w: %v", ErrInvalidSummary, err)
+	}
+	if !prep.Ok {
+		return LabSummary{}, fariErr(prep.ErrKind, prep.Message)
 	}
 	digest, err := study.Digest()
 	if err != nil {
 		return LabSummary{}, err
-	}
-	if err := validateIdentifier("lab_id", labID); err != nil {
-		return LabSummary{}, fmt.Errorf("%w: %v", ErrInvalidSummary, err)
-	}
-	if len(priv) != ed25519.PrivateKeySize {
-		return LabSummary{}, fmt.Errorf("%w: expected %d-byte Ed25519 private key", ErrInvalidKey, ed25519.PrivateKeySize)
 	}
 
 	cr := csv.NewReader(r)
@@ -44,22 +44,14 @@ func SummarizeCSV(r io.Reader, study StudyDefinition, labID string, priv ed25519
 		}
 		return LabSummary{}, fmt.Errorf("%w: read header: %v", ErrInvalidCSV, err)
 	}
-	if len(header) == 0 {
-		return LabSummary{}, fmt.Errorf("%w: empty header row", ErrInvalidCSV)
+	colRes, err := faridomain.TryLocateCsvValueColumn(header, study.ValueColumn)
+	if err != nil {
+		return LabSummary{}, fmt.Errorf("%w: %v", ErrInvalidCSV, err)
 	}
-
-	colIdx := -1
-	for i, col := range header {
-		if col == study.ValueColumn {
-			if colIdx >= 0 {
-				return LabSummary{}, fmt.Errorf("%w: duplicate column %q in CSV header", ErrInvalidCSV, study.ValueColumn)
-			}
-			colIdx = i
-		}
+	if !colRes.Ok {
+		return LabSummary{}, fariErr(colRes.ErrKind, colRes.Message)
 	}
-	if colIdx < 0 {
-		return LabSummary{}, fmt.Errorf("%w: target column %q not found in CSV header", ErrInvalidCSV, study.ValueColumn)
-	}
+	colIdx := int(colRes.ColIdx)
 
 	var count int64
 	var sumScaled int64
@@ -84,20 +76,20 @@ func SummarizeCSV(r io.Reader, study StudyDefinition, labID string, priv ed25519
 			return LabSummary{}, fmt.Errorf("row %d: %w", rowNum, err)
 		}
 
-		nextCount, ok := addInt64Checked(count, 1)
-		if !ok {
-			return LabSummary{}, fmt.Errorf("%w: row %d: local sample count overflow", ErrOverflow, rowNum)
+		step, err := faridomain.TryAccumulateSampleStep(count, sumScaled, val, rowNum)
+		if err != nil {
+			return LabSummary{}, fmt.Errorf("%w: %v", ErrOverflow, err)
 		}
-		nextSum, ok := addInt64Checked(sumScaled, val)
-		if !ok {
-			return LabSummary{}, fmt.Errorf("%w: row %d: local sum overflow", ErrOverflow, rowNum)
+		if !step.Ok {
+			return LabSummary{}, fariErr(step.ErrKind, step.Message)
 		}
-		count = nextCount
-		sumScaled = nextSum
+		count = step.NextCount
+		sumScaled = step.NextSum
 	}
 
-	if count < study.MinSamplesPerLab {
-		return LabSummary{}, fmt.Errorf("%w: local sample count %d is below study minimum %d", ErrSampleTooSmall, count, study.MinSamplesPerLab)
+	fin := faridomain.FinalizeSampleCount(count, study.MinSamplesPerLab)
+	if !fin.Ok {
+		return LabSummary{}, fariErr(fin.ErrKind, fin.Message)
 	}
 
 	nowFn := opts.Now
