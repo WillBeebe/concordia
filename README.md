@@ -23,7 +23,7 @@
 
 <p align="center">
   <a href="https://catena.fyi/concordia/">Website</a> ·
-  <a href="site/agents.md">Agent Brief</a> ·
+  <a href="https://github.com/WillBeebe/catena-docs/blob/main/sites/concordia/site/agents.md">Agent Brief</a> ·
   <a href="#quickstart--working-commands">Quickstart</a> ·
   <a href="#aggregate-disclosure-limits--privacy-boundaries">Privacy Boundaries</a> ·
   <a href="https://catena.fyi/#collection">Tier 0 · Catena collection</a>
@@ -203,4 +203,4 @@ The [Catena roadmap](https://github.com/WillBeebe/catena/blob/main/ROADMAP.md) c
 
 ## Website
 
-The static site for Concordia lives in [site/](site/) and has no dependencies. Check it with `go run ./cmd/concordia-site --check`, or run `go run ./cmd/concordia-site` and serve `site/dist`. For a standalone Vercel build, set the root directory to `site`. The Catena route opens the collection entry instead.
+The standalone site for Concordia lives in [catena-docs](https://github.com/WillBeebe/catena-docs/tree/main/sites/concordia), which checks it and deploys it to [concordia-bice.vercel.app](https://concordia-bice.vercel.app). The Catena route opens the collection entry instead.

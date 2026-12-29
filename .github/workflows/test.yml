@@ -20,8 +20,8 @@ defaults:
     shell: bash
 
 jobs:
-  static-and-site:
-    name: Static checks and site
+  static-checks:
+    name: Static checks
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -35,8 +35,6 @@ jobs:
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
-      - name: Check website links and setup brief
-        run: go run -mod=readonly ./cmd/concordia-site --check
       - name: Check formatting (gofmt)
         run: |
           set -euo pipefail
@@ -134,7 +132,7 @@ jobs:
 
   test:
     name: Test and validate demo
-    needs: [static-and-site, test-root, test-examples, demo]
+    needs: [static-checks, test-root, test-examples, demo]
     if: always()
     runs-on: ubuntu-latest
     permissions: {}
@@ -142,7 +140,7 @@ jobs:
     steps:
       - name: Enforce all Concordia checks succeeded
         env:
-          RES_STATIC: ${{ needs.static-and-site.result }}
+          RES_STATIC: ${{ needs.static-checks.result }}
           RES_ROOT: ${{ needs.test-root.result }}
           RES_EXAMPLES: ${{ needs.test-examples.result }}
           RES_DEMO: ${{ needs.demo.result }}
@@ -150,7 +148,7 @@ jobs:
           set -euo pipefail
           failed=0
           for pair in \
-            "static-and-site:${RES_STATIC}" \
+            "static-checks:${RES_STATIC}" \
             "test-root:${RES_ROOT}" \
             "test-examples:${RES_EXAMPLES}" \
             "demo:${RES_DEMO}"; do
