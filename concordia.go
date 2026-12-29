@@ -261,16 +261,16 @@ func GenerateLabKey(labID string) (LabPrivateKeyFile, PinnedLabKey, error) {
 	privB64 := base64.StdEncoding.EncodeToString(priv)
 	pubB64 := base64.StdEncoding.EncodeToString(pub)
 	return LabPrivateKeyFile{
-			Schema:     PrivateKeySchema,
-			LabID:      labID,
-			KeyID:      keyID,
-			PrivateKey: privB64,
-			PublicKey:  pubB64,
-		}, PinnedLabKey{
-			LabID:     labID,
-			KeyID:     keyID,
-			PublicKey: pubB64,
-		}, nil
+		Schema:     PrivateKeySchema,
+		LabID:      labID,
+		KeyID:      keyID,
+		PrivateKey: privB64,
+		PublicKey:  pubB64,
+	}, PinnedLabKey{
+		LabID:     labID,
+		KeyID:     keyID,
+		PublicKey: pubB64,
+	}, nil
 }
 
 // ParsePrivateKey validates and extracts the Ed25519 private key from LabPrivateKeyFile.
