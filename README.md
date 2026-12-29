@@ -23,7 +23,7 @@
 
 <p align="center">
   <a href="https://catena.fyi/concordia/">Website</a> ·
-  <a href="site/agents.md">Agent Brief</a> ·
+  <a href="https://github.com/WillBeebe/catena-docs/blob/main/sites/concordia/site/agents.md">Agent Brief</a> ·
   <a href="#quickstart--working-commands">Quickstart</a> ·
   <a href="#aggregate-disclosure-limits--privacy-boundaries">Privacy Boundaries</a> ·
   <a href="https://catena.fyi/#collection">Tier 0 · Catena collection</a>
@@ -39,7 +39,7 @@
   <a href="https://catena.fyi/engineering.html">Engineering</a>
 </p>
 
-**Concordia** (`github.com/WillBeebe/concordia`) is a standalone, experimental Go 1.26 federated experiment toolkit built exclusively on the Go standard library.
+**Concordia** (`github.com/WillBeebe/concordia`) is a standalone, experimental Go 1.27 federated experiment toolkit built exclusively on the Go standard library.
 
 Each participating lab runs local CSV analysis and emits only a cryptographically signed `(count, sum_scaled)` summary bound to a canonical study and metric definition digest. Raw CSV rows never leave local analysis. An aggregator verifies every summary against **separately pinned Ed25519 lab public keys** and enforces cohort thresholds, uniqueness, definition compatibility, and 64-bit integer overflow protection before computing the exact count-weighted federated mean.
 
@@ -203,4 +203,4 @@ The [Catena roadmap](https://github.com/WillBeebe/catena/blob/main/ROADMAP.md) c
 
 ## Website
 
-The static site for Concordia lives in [site/](site/) and has no dependencies. Check it with `go run ./cmd/concordia-site --check`, or run `go run ./cmd/concordia-site` and serve `site/dist`. For a standalone Vercel build, set the root directory to `site`. The Catena route opens the collection entry instead.
+The standalone site for Concordia lives in [catena-docs](https://github.com/WillBeebe/catena-docs/tree/main/sites/concordia), which checks it and deploys it to [concordia-bice.vercel.app](https://concordia-bice.vercel.app). The Catena route opens the collection entry instead.
