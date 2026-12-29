@@ -39,7 +39,7 @@
   <a href="https://catena.fyi/engineering.html">Engineering</a>
 </p>
 
-**Concordia** (`github.com/WillBeebe/concordia`) is a standalone, experimental Go 1.26 federated experiment toolkit built exclusively on the Go standard library.
+**Concordia** (`github.com/WillBeebe/concordia`) is a standalone, experimental Go 1.27 federated experiment toolkit built exclusively on the Go standard library.
 
 Each participating lab runs local CSV analysis and emits only a cryptographically signed `(count, sum_scaled)` summary bound to a canonical study and metric definition digest. Raw CSV rows never leave local analysis. An aggregator verifies every summary against **separately pinned Ed25519 lab public keys** and enforces cohort thresholds, uniqueness, definition compatibility, and 64-bit integer overflow protection before computing the exact count-weighted federated mean.
 

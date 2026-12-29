@@ -6,7 +6,7 @@ Concordia (`github.com/WillBeebe/concordia`) provides signed federated aggregati
 
 - **Zero new Python:** Never create new `.py` files or inline `python3` blocks in scripts, site builders, CI workflows, Makefiles, validation helpers, or tests.
 - **Default to stdlib-only Go + Fari:**
-  - Keep the core library and CLIs (`cmd/concordia`, `cmd/concordia-site`) in Go 1.26+ with minimal/stdlib-only dependencies.
+  - Keep the core library and CLIs (`cmd/concordia`, `cmd/concordia-site`) in Go 1.27+ with minimal/stdlib-only dependencies.
   - Express new policy/decision rules in `.fari` where supported.
 - The website lives in `WillBeebe/catena-docs` under `sites/concordia/`; `cmd/concordia-site` here only validates agent reports.
 
